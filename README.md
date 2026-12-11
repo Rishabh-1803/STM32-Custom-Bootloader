@@ -1,6 +1,6 @@
 # STM32F411 Blackpill bootloader
 
-Hold PA0 KEY through reset for USB CDC update mode. With KEY released the loader checks the active application's vectors and starts it. USART2 supports diagnostic echo. The signed staging check applies when persisting a USB candidate. Activation, authenticated boot of the active slot, rollback and anti-downgrade enforcement are pending.
+Hold PA0 KEY through reset for USB CDC update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo. An unconfirmed trial rolls back on the next reset. Automatic reset of a hung trial still requires watchdog integration.
 
 | Region | Start | Capacity |
 |---|---|---|
@@ -23,3 +23,17 @@ Install Python packages cryptography and pyserial. For host tests install GCC on
 Use the enumerated CDC port. The signer requires a fresh output filename. Only the public bench key is compiled into the loader. The matching private PEM is unencrypted and kept in the ignored .bench-keys directory on the development PC. Treat it as a disposable development credential. For another board, provision your own signing key, replace the public key and rebuild. Production key custody and provisioning require a separate release process.
 
 The C verifier uses Monocypher 4.0.2 from LoupVaillant/Monocypher, including its optional Ed25519 implementation. Upstream license notices are retained in the four source and header files.
+
+
+## Trial boot and recovery
+
+First provisioning requires a signed candidate whose payload already matches the active app. The loader copies it to sector 6 and verifies it there. For a higher signed version, it marks the trial in sector 7 before updating sector 4. The application checks that it is the candidate and records its health after its first successful blink delay. On the following reset the loader promotes a confirmed trial or restores the previous signed package. The version floor comes from the valid backup and assumes trusted SWD access.
+
+## Development timeline
+
+| Date | Recorded milestone |
+|---|---|
+| August 18–25, 2026 | Relocated blink application, button-selected loader handoff and interrupt fix in Git history. |
+| November 18, 2026 | Handoff documented the flash-budget review, dual-transport plan and pending bench tests. |
+| December 10, 2026 | Native USB and standalone blink bring-up. The local milestone bundle includes commits a4e1b71 and de199e6. |
+| December 11, 2026 | Verified RAM reception, signed flash staging and independent readback. Published the implementation in PR #9. |
