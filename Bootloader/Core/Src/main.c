@@ -27,6 +27,7 @@
 #include "usbd_cdc_if.h"
 #include "ymodem_receiver.h"
 #include "signed_image.h"
+#include "authenticated_boot.h"
 #include "bench_public_key.h"
 #include <string.h>
 /* USER CODE END Includes */
@@ -87,7 +88,7 @@ static int SaveCandidate(const uint8_t *image, uint32_t length, uint32_t crc)
 {
   const uint32_t base = 0x08060000U;
   const uint32_t payload = base + 16U;
-  if (!signed_image_valid(image, length, bench_public_key) || HAL_FLASH_Unlock() != HAL_OK)
+  if (!signed_image_valid(image, length, bench_public_key) || !candidate_can_be_replaced() || HAL_FLASH_Unlock() != HAL_OK)
     return 0;
   FLASH_EraseInitTypeDef erase = {0};
   erase.TypeErase = FLASH_TYPEERASE_SECTORS;
@@ -140,7 +141,7 @@ int main(void)
   /* USER CODE BEGIN Init */
 
   MX_GPIO_Init();
-  if (HAL_GPIO_ReadPin(BUTTON_GPIO_Port, BUTTON_Pin) == GPIO_PIN_SET)
+  if (HAL_GPIO_ReadPin(BUTTON_GPIO_Port, BUTTON_Pin) == GPIO_PIN_SET && authenticated_boot_ready())
     JumpToApplication();
   /* USER CODE END Init */
 
