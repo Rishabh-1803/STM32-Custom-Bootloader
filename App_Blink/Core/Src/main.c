@@ -33,7 +33,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define APPLICATION_ADDRESS 0x08004000U
+#define APPLICATION_ADDRESS 0x08010000U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
