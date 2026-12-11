@@ -5,7 +5,9 @@ Hold PA0 KEY through reset for USB CDC update mode. With KEY released the loader
 | Region | Start | Capacity |
 |---|---|---|
 | Loader | 0x08000000 | 64 KiB |
-| Active app | 0x08010000 | 320 KiB |
+| Active app (sector 4) | 0x08010000 | 64 KiB |
+| Reserved (sector 5) | 0x08020000 | 128 KiB |
+| Confirmed signed package (sector 6) | 0x08040000 | 128 KiB |
 | Staging sector 7 | 0x08060000 | 128 KiB |
 
 The current receiver buffers up to 16 KiB in SRAM. A signed package supports 16,304 payload bytes. Its little-endian header contains four ASCII bytes F411, the 32-bit application address, a positive 32-bit version and a 32-bit payload length. The 64-byte Ed25519 signature covers the 16-byte header and the entire payload. Sector 7 stores the signed package inside the existing STG1 readback record. Firmware verifies the package before unlocking flash. A rejected save preserves the previous candidate.
@@ -33,7 +35,8 @@ First provisioning requires a signed candidate whose payload already matches the
 
 | Date | Recorded milestone |
 |---|---|
-| August 18–25, 2026 | Relocated blink application, button-selected loader handoff and interrupt fix in Git history. |
+| August 18ï¿½25, 2026 | Relocated blink application, button-selected loader handoff and interrupt fix in Git history. |
 | November 18, 2026 | Handoff documented the flash-budget review, dual-transport plan and pending bench tests. |
 | December 10, 2026 | Native USB and standalone blink bring-up. The local milestone bundle includes commits a4e1b71 and de199e6. |
 | December 11, 2026 | Verified RAM reception, signed flash staging and independent readback. Published the implementation in PR #9. |
+
