@@ -23,6 +23,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <string.h>
 
 /* USER CODE END Includes */
 
@@ -55,6 +56,23 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* Confirm only the exact trial payload after the application has demonstrated
+ * functioning clocks, GPIO and SysTick. A rollback image must never confirm
+ * a different candidate left in sector 7. */
+static void ConfirmHealthyTrial(void)
+{
+  const volatile uint32_t *record = (const volatile uint32_t *)0x08060000U;
+  const volatile uint32_t *flags = (const volatile uint32_t *)0x08065000U;
+  if (flags[0] != 0x54524931U || flags[1] != UINT32_MAX ||
+      record[0] != 0x31475453U || record[1] < 88U || record[1] > 16384U)
+    return;
+  if (memcmp((const void *)0x08010000U, (const void *)0x08060020U, record[1]-80U))
+    return;
+  if (HAL_FLASH_Unlock() == HAL_OK) {
+    HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, 0x08065004U, 0x4f4b4131U);
+    HAL_FLASH_Lock();
+  }
+}
 
 /* USER CODE END 0 */
 
@@ -101,6 +119,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
 		HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
 		HAL_Delay(1000);
+        ConfirmHealthyTrial();
   }
   /* USER CODE END 3 */
 }
