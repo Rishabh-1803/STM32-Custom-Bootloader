@@ -69,8 +69,10 @@ static void ConfirmHealthyTrial(void)
   if (memcmp((const void *)0x08010000U, (const void *)0x08060020U, record[1]-80U))
     return;
   if (HAL_FLASH_Unlock() == HAL_OK) {
-    HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, 0x08065004U, 0x4f4b4131U);
+    HAL_StatusTypeDef result = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, 0x08065004U, 0x4f4b4131U);
     HAL_FLASH_Lock();
+    if (result == HAL_OK && flags[1] == 0x4f4b4131U)
+      NVIC_SystemReset();
   }
 }
 

@@ -92,7 +92,17 @@ static int select_application(void)
         return install(BACKUP);
     /* Record the attempt before modifying active flash. Any interrupted copy
      * or unconfirmed reset returns to the signed backup. */
-    return program(TRIAL_FLAG, TRIED) && install(CANDIDATE);
+    if (!program(TRIAL_FLAG, TRIED) || !install(CANDIDATE))
+        return 0;
+    /* Arm only after the trial copy is verified. Software-start mode stops
+     * the IWDG on system reset, so the confirmed image needs no watchdog API. */
+    IWDG->KR = 0xCCCCU;
+    IWDG->KR = 0x5555U;
+    IWDG->PR = 4U;
+    IWDG->RLR = 4095U;
+    while (IWDG->SR != 0U) { }
+    IWDG->KR = 0xAAAAU;
+    return 1;
 }
 
 int candidate_can_be_replaced(void)
