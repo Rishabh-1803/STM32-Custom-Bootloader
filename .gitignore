@@ -78,3 +78,8 @@ Thumbs.db
 
 # To exclude Debug
 *.launch
+
+# Local development signing credentials
+/.bench-keys/
+
+__pycache__/
