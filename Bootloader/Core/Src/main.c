@@ -18,11 +18,17 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "usart.h"
+#include "usb_device.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "usbd_cdc_if.h"
+#include "ymodem_receiver.h"
+#include "signed_image.h"
+#include "bench_public_key.h"
+#include <string.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -43,7 +49,7 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+volatile uint8_t usb_rx_flag = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -55,43 +61,62 @@ void SystemClock_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-typedef void (*pFunction)(void); // Define a function pointer type
-
-void JumpToApplication(void)
+static void JumpToApplication(void)
 {
-  uint32_t AppAddress = 0x08004000;
+  const uint32_t base = 0x08010000U;
+  const uint32_t *vectors = (const uint32_t *)base;
+  uint32_t stack = vectors[0];
+  uint32_t entry = vectors[1];
 
-  // 1. Check if there is a valid application written at 0x08004000
-  // The first 4 bytes of an app are always the Initial Stack Pointer (MSP).
-  // We check if the stack pointer points to valid RAM (0x20000000 to 0x20020000).
-  if (((*(__IO uint32_t*)AppAddress) & 0x2FFC0000) == 0x20000000)
+  if (stack <= 0x20000000U || stack > 0x20020000U || (stack & 7U) ||
+      entry < base || entry >= 0x08060000U || !(entry & 1U))
+    return;
+
+  __disable_irq();
+  SysTick->CTRL = 0;
+  SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk;
+  SCB->VTOR = base;
+  __DSB();
+  __ISB();
+  __asm volatile ("msr msp, %0\n bx %1" :: "r" (stack), "r" (entry) : "memory");
+  __builtin_unreachable();
+}
+
+/* Sector 7 holds a diagnostic copy. Boot selection never uses this sector. */
+static int SaveCandidate(const uint8_t *image, uint32_t length, uint32_t crc)
+{
+  const uint32_t base = 0x08060000U;
+  const uint32_t payload = base + 16U;
+  if (!signed_image_valid(image, length, bench_public_key) || HAL_FLASH_Unlock() != HAL_OK)
+    return 0;
+  FLASH_EraseInitTypeDef erase = {0};
+  erase.TypeErase = FLASH_TYPEERASE_SECTORS;
+  erase.Sector = FLASH_SECTOR_7;
+  erase.NbSectors = 1;
+  erase.VoltageRange = FLASH_VOLTAGE_RANGE_3;
+  uint32_t failed_sector;
+  HAL_StatusTypeDef status = HAL_FLASHEx_Erase(&erase, &failed_sector);
+  for (uint32_t offset = 0; status == HAL_OK && offset < length; offset += 4U)
   {
-    // 2. De-initialize hardware peripherals so they don't interfere with the App
-    HAL_RCC_DeInit();
-    SysTick->CTRL = 0; // Disable SysTick Timer
-    SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk; // Clear pending SysTick interrupt
-
-    // 3. Disable all interrupts
-    __disable_irq();
-
-    // 4. Set the Main Stack Pointer (MSP) to the App's stack pointer
-    __set_MSP(*(__IO uint32_t*)AppAddress);
-
-    // 5. Set the Vector Table Offset to the App's vector table
-    SCB->VTOR = AppAddress;
-
-    // 6. Get the App's Reset Handler address (located 4 bytes after the MSP)
-    uint32_t AppResetHandler = *(__IO uint32_t*)(AppAddress + 4);
-
-    // 7. Create a function pointer to the App's Reset Handler
-    pFunction Jump = (pFunction)AppResetHandler;
-
-    // 8. Jump to the App!
-    Jump();
-
-    // Code should never reach here
-    while(1) {}
+    uint32_t word = UINT32_MAX;
+    uint32_t remaining = length - offset;
+    memcpy(&word, image + offset, remaining < 4U ? remaining : 4U);
+    status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, payload + offset, word);
   }
+  if (status == HAL_OK && memcmp((const void *)payload, image, length) == 0)
+  {
+    status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, base + 4U, length);
+    if (status == HAL_OK)
+      status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, base + 8U, crc);
+    if (status == HAL_OK)
+      status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, base, 0x31475453U);
+  }
+  else
+    status = HAL_ERROR;
+  HAL_FLASH_Lock();
+  return status == HAL_OK && *(volatile uint32_t *)base == 0x31475453U &&
+         *(volatile uint32_t *)(base + 4U) == length &&
+         *(volatile uint32_t *)(base + 8U) == crc;
 }
 
 /* USER CODE END 0 */
@@ -114,6 +139,9 @@ int main(void)
 
   /* USER CODE BEGIN Init */
 
+  MX_GPIO_Init();
+  if (HAL_GPIO_ReadPin(BUTTON_GPIO_Port, BUTTON_Pin) == GPIO_PIN_SET)
+    JumpToApplication();
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -121,12 +149,15 @@ int main(void)
 
   /* USER CODE BEGIN SysInit */
 
+
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_USART2_UART_Init();
+  MX_USB_DEVICE_Init();
   /* USER CODE BEGIN 2 */
-
+  uint8_t uart_byte;
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -135,26 +166,27 @@ int main(void)
   {
     /* USER CODE END WHILE */
 
-	    /* USER CODE BEGIN 3 */
-	    // Check if the BUTTON (PA0) is pressed (Active-High because of Pull-down)
-	    if (HAL_GPIO_ReadPin(BUTTON_GPIO_Port, BUTTON_Pin) == GPIO_PIN_SET)
-	    {
-	      // Button is pressed! Fast blink (Bootloader Mode)
-	      HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
-	      HAL_Delay(100);
-	    }
-	    else
-	    {
-	      // Button is not pressed. Jump to the Application!
-	      HAL_Delay(100);
-	      JumpToApplication();
-
-	      // If the jump fails, turn LED ON and hang forever
-	      while(1)
-	      {
-	        HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET); // LED ON
-	      }
-	    }
+	/* USER CODE BEGIN 3 */
+    uint32_t length, crc;
+    const uint8_t *candidate = ymodem_pending_save(&length, &crc);
+    if (candidate)
+    {
+      static uint8_t saved[] = "SAVED\n";
+      static uint8_t failed[] = "FAILED\n";
+      int ok = SaveCandidate(candidate, length, crc);
+      CDC_Transmit_FS(ok ? saved : failed, ok ? sizeof(saved)-1 : sizeof(failed)-1);
+      ymodem_save_finished();
+    }
+    if (usb_rx_flag)
+    {
+      usb_rx_flag = 0;
+      HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+    }
+    if (HAL_UART_Receive(&huart2, &uart_byte, 1, 1) == HAL_OK)
+    {
+      HAL_UART_Transmit(&huart2, &uart_byte, 1, 10);
+      HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+    }
   }
   /* USER CODE END 3 */
 }
@@ -180,8 +212,8 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
-  RCC_OscInitStruct.PLL.PLLM = 12;
-  RCC_OscInitStruct.PLL.PLLN = 96;
+  RCC_OscInitStruct.PLL.PLLM = 25;
+  RCC_OscInitStruct.PLL.PLLN = 192;
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
   RCC_OscInitStruct.PLL.PLLQ = 4;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
