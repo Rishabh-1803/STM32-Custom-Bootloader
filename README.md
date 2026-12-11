@@ -1,6 +1,6 @@
 # STM32F411 Blackpill bootloader
 
-Hold PA0 KEY through reset for USB CDC update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo. An unconfirmed trial rolls back on the next reset. Automatic reset of a hung trial still requires watchdog integration.
+Hold PA0 KEY through reset for USB CDC update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo. The loader arms the independent watchdog before the first trial handoff. A hung trial resets automatically and restores the confirmed image. App_Blink confirms after its GPIO and timing check, then resets for promotion.
 
 | Region | Start | Capacity |
 |---|---|---|
@@ -39,4 +39,5 @@ First provisioning requires a signed candidate whose payload already matches the
 | November 18, 2026 | Handoff documented the flash-budget review, dual-transport plan and pending bench tests. |
 | December 10, 2026 | Native USB and standalone blink bring-up. The local milestone bundle includes commits a4e1b71 and de199e6. |
 | December 11, 2026 | Verified RAM reception, signed flash staging and independent readback. Published the implementation in PR #9. |
+
 
