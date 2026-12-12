@@ -32,19 +32,25 @@ def signed_record(path, key):
         raise ValueError(f"{path.name}: invalid record header or size")
     if zlib.crc32(package) != crc:
         raise ValueError(f"{path.name}: CRC mismatch")
+    return verify_package(package, key, path.name)
+
+
+def verify_package(package, key, name="package"):
+    if not 88 <= len(package) <= 16384:
+        raise ValueError(f"{name}: invalid package size")
     try:
         key.verify(package[-64:], package[:-64])
     except InvalidSignature as error:
-        raise ValueError(f"{path.name}: invalid signature") from error
+        raise ValueError(f"{name}: invalid signature") from error
     magic, address, version, size = HEADER.unpack_from(package)
     payload = package[HEADER.size:-64]
     if magic != MAGIC or address != TARGET or not version or size != len(payload):
-        raise ValueError(f"{path.name}: invalid signed header")
+        raise ValueError(f"{name}: invalid signed header")
     stack, entry = struct.unpack_from("<II", payload)
     if not 0x20000000 < stack <= 0x20020000 or stack & 7:
-        raise ValueError(f"{path.name}: invalid stack pointer")
+        raise ValueError(f"{name}: invalid stack pointer")
     if not entry & 1 or not TARGET <= (entry & ~1) < TARGET + size:
-        raise ValueError(f"{path.name}: invalid reset vector")
+        raise ValueError(f"{name}: invalid reset vector")
     return version, payload
 
 
