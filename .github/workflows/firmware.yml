@@ -1,0 +1,40 @@
+name: STM32F411 firmware
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Arm GCC and newlib
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi libnewlib-dev
+      - name: Compile both targets and check flash, SRAM and vectors
+        run: |
+          python3 tools/build_firmware.py
+          echo '### Firmware budgets in bytes' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat .build/firmware/sizes.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stm32f411-unsigned-${{ github.sha }}
+          path: |
+            .build/firmware/*.bin
+            .build/firmware/*.elf
+            .build/firmware/*.map
+            .build/firmware/sizes.json
+          if-no-files-found: error
+          retention-days: 14
