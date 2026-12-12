@@ -83,7 +83,7 @@ static void JumpToApplication(void)
   __builtin_unreachable();
 }
 
-/* Sector 7 holds a diagnostic copy. Boot selection never uses this sector. */
+/* Commit the signed sector 7 candidate only after payload readback. */
 static int SaveCandidate(const uint8_t *image, uint32_t length, uint32_t crc)
 {
   const uint32_t base = 0x08060000U;
@@ -159,6 +159,7 @@ int main(void)
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN 2 */
   uint8_t uart_byte;
+  uint8_t uart_reply[YMODEM_REPLY_MAX];
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -175,7 +176,12 @@ int main(void)
       static uint8_t saved[] = "SAVED\n";
       static uint8_t failed[] = "FAILED\n";
       int ok = SaveCandidate(candidate, length, crc);
-      CDC_Transmit_FS(ok ? saved : failed, ok ? sizeof(saved)-1 : sizeof(failed)-1);
+      uint8_t *response = ok ? saved : failed;
+      uint16_t count = ok ? sizeof(saved)-1 : sizeof(failed)-1;
+      if (ymodem_uart_active())
+        HAL_UART_Transmit(&huart2, response, count, 20);
+      else
+        CDC_Transmit_FS(response, count);
       ymodem_save_finished();
     }
     if (usb_rx_flag)
@@ -185,8 +191,14 @@ int main(void)
     }
     if (HAL_UART_Receive(&huart2, &uart_byte, 1, 1) == HAL_OK)
     {
-      HAL_UART_Transmit(&huart2, &uart_byte, 1, 10);
-      HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+      HAL_NVIC_DisableIRQ(OTG_FS_IRQn);
+      size_t count = ymodem_uart_feed(uart_byte, uart_reply, HAL_GetTick());
+      HAL_NVIC_EnableIRQ(OTG_FS_IRQn);
+      if (count)
+      {
+        HAL_UART_Transmit(&huart2, uart_reply, (uint16_t)count, 20);
+        HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+      }
     }
   }
   /* USER CODE END 3 */

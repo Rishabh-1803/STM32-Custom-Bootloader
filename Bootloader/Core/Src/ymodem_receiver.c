@@ -13,12 +13,16 @@ static uint32_t save_length, save_crc;
 
 void ymodem_save_finished(void)
 {
+    ymodem_reset();
     save_pending = false;
 }
 static uint8_t frame[1029], expected;
 static size_t used, frame_length;
 static uint8_t staging[IMAGE_LIMIT];
 static uint32_t size, received, verified_crc;
+static volatile bool uart_active;
+static uint32_t last_activity;
+static size_t prefix_length;
 
 const uint8_t *ymodem_pending_save(uint32_t *length, uint32_t *crc32)
 {
@@ -31,10 +35,72 @@ const uint8_t *ymodem_pending_save(uint32_t *length, uint32_t *crc32)
 
 void ymodem_reset(void)
 {
+    uart_active = false;
+    prefix_length = 0;
     phase = IDLE;
     used = 0;
     received = 0;
     size = 0;
+}
+
+int ymodem_uart_active(void)
+{
+    return uart_active;
+}
+
+void ymodem_usb_reset(void)
+{
+    if (!uart_active && !save_pending)
+        ymodem_reset();
+}
+
+static void expire_session(uint32_t now)
+{
+    if (!save_pending && (uint32_t)(now - last_activity) > 15000U)
+        ymodem_reset();
+}
+
+size_t ymodem_usb_feed(uint8_t byte, uint8_t *reply, uint32_t now)
+{
+    expire_session(now);
+    if (uart_active || save_pending)
+        return 0;
+    prefix_length = 0;
+    last_activity = now;
+    return ymodem_feed(byte, reply);
+}
+
+size_t ymodem_uart_feed(uint8_t byte, uint8_t *reply, uint32_t now)
+{
+    static const uint8_t prefix[] = "F411-YMODEM\r";
+    expire_session(now);
+    if (save_pending)
+        return 0;
+    if (uart_active)
+    {
+        last_activity = now;
+        size_t length = ymodem_feed(byte, reply);
+        uart_active = phase != IDLE || save_pending;
+        return length;
+    }
+
+    /* Echo each prefix byte except the last, which requests YMODEM-CRC. */
+    if (phase == IDLE)
+    {
+        last_activity = now;
+        if (byte == prefix[prefix_length])
+            ++prefix_length;
+        else
+            prefix_length = byte == prefix[0] ? 1U : 0U;
+        if (prefix_length == sizeof(prefix) - 1U)
+        {
+            size_t length = ymodem_feed('U', reply);
+            uart_active = true;
+            return length;
+        }
+    }
+    reply[0] = byte;
+    return 1;
 }
 
 static bool read_size(const uint8_t *data, size_t length)

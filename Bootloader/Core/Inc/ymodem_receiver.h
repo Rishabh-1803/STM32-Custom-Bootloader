@@ -6,8 +6,12 @@
 
 #define YMODEM_REPLY_MAX 32
 
-/* A single receiver is owned by the USB service. Replies fit in YMODEM_REPLY_MAX.
- * A U command opens a new diagnostic transfer. The image is staged in RAM until reset or the next transfer. */
+/* The USB interrupt and foreground UART share one staging buffer.
+ * Serialize UART dispatch against the USB interrupt. */
+size_t ymodem_uart_feed(uint8_t byte, uint8_t *reply, uint32_t now);
+size_t ymodem_usb_feed(uint8_t byte, uint8_t *reply, uint32_t now);
+void ymodem_usb_reset(void);
+int ymodem_uart_active(void);
 /* While a save is pending, new sessions are refused until the foreground releases it. */
 const uint8_t *ymodem_pending_save(uint32_t *length, uint32_t *crc32);
 void ymodem_save_finished(void);

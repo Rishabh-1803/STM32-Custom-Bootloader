@@ -99,7 +99,6 @@ uint8_t UserTxBufferFS[APP_TX_DATA_SIZE];
 /* USER CODE BEGIN PRIVATE_VARIABLES */
 static uint8_t pending_reply[YMODEM_REPLY_MAX];
 static uint16_t pending_length;
-static uint32_t last_receive_tick;
 
 /* USER CODE END PRIVATE_VARIABLES */
 
@@ -158,9 +157,8 @@ USBD_CDC_ItfTypeDef USBD_Interface_fops_FS =
 static int8_t CDC_Init_FS(void)
 {
   /* USER CODE BEGIN 3 */
-  ymodem_reset();
+  ymodem_usb_reset();
   pending_length = 0;
-  last_receive_tick = HAL_GetTick();
   /* Set Application Buffers */
   USBD_CDC_SetTxBuffer(&hUsbDeviceFS, UserTxBufferFS, 0);
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, UserRxBufferFS);
@@ -272,11 +270,8 @@ static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
   /* USER CODE BEGIN 6 */
   usb_rx_flag = 1;
   uint32_t now = HAL_GetTick();
-  if ((uint32_t)(now - last_receive_tick) > 15000U)
-    ymodem_reset();
-  last_receive_tick = now;
   for (uint32_t i = 0; i < *Len; ++i) {
-    pending_length = (uint16_t)ymodem_feed(Buf[i], pending_reply);
+    pending_length = (uint16_t)ymodem_usb_feed(Buf[i], pending_reply, now);
     if (pending_length) {
       /* The sender waits for each reply before sending the next frame. */
       USBD_CDC_HandleTypeDef *cdc = hUsbDeviceFS.pClassData;
