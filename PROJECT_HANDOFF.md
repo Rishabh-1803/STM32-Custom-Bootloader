@@ -1,5 +1,11 @@
 # Secure Bootloader project handoff
 
+## Final scope
+
+The [completion checklist and release instructions](docs/final-scope.md) cover the four remaining items. These are encrypted firmware packages, automated hardware-in-the-loop testing, production key management and protected anti-rollback storage. All four are open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
+
+The dated notes below are historical. Use the checklist above for current scope, boot addresses and status.
+
 Snapshot reviewed 2026-11-18 at local main ad9c99b. Start a new session by reading this note, README.md, git status -sb, git diff and recent git log. Check current source and build outputs before relying on this snapshot. Update the note when the owner confirms a decision or hardware result.
 
 ## Historical baseline before the November bring-up changes

@@ -1,5 +1,9 @@
 # STM32F411 Blackpill bootloader
 
+## Final scope
+
+The [completion checklist and release instructions](docs/final-scope.md) cover the four remaining items. These are encrypted firmware packages, automated hardware-in-the-loop testing, production key management and protected anti-rollback storage. All four are open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
+
 Hold PA0 KEY through reset for USB CDC or USART2 update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo and signed YMODEM updates at 115200 8N1. The loader arms the independent watchdog before the first trial handoff. A hung trial resets automatically and restores the confirmed image. App_Blink confirms after its GPIO and timing check, then resets for promotion.
 
 | Region | Start | Capacity |

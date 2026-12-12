@@ -1,5 +1,9 @@
 # Student project checkpoint
 
+## Final scope
+
+The [completion checklist and release instructions](final-scope.md) cover the four remaining items. These are encrypted firmware packages, automated hardware-in-the-loop testing, production key management and protected anti-rollback storage. All four are open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
+
 This milestone preserves the Blackpill v7 bench firmware, the 16 KiB signed package format and the existing public key. The new tools are optional. No provisioning, flashing or key conversion happens on checkout.
 
 | Evidence | Coverage |
@@ -63,7 +67,3 @@ python tools/verify_package.py .build/firmware/blink-v8.signed --current-version
 ```
 
 Omitting `--source` generates a different identity for a new lab board. The existing loader will reject it. Replacing a trust anchor can make stored recovery packages unusable. Never commit a private PEM. Encrypted PEM storage alone provides neither production key custody nor firmware confidentiality.
-
-## Deliberately deferred
-
-The candidate record starts at 0x08060000 and health metadata starts at 0x08065000. A 32 or 64 KiB record would overlap the flags. Larger updates need a coordinated layout migration, receiver changes, recovery tests and compatible application builds. Protected rollback and hardware trust require a provisioning and recovery plan. CAN, OTA and payload encryption each introduce additional hardware or key-management requirements beyond this bench.
