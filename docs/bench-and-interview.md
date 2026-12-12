@@ -13,7 +13,7 @@ python tools/sign_image.py App_Blink/Release/App_Blink.bin blink-v1.signed --key
 python tools/send_firmware.py COM8 blink-v1.signed --persist
 ```
 
-Reset with KEY released to establish the initial backup. For a subsequent update, sign the new build with a fresh filename and a version higher than the confirmed backup. Use USB CDC to stage it and reset. The tested v6 board needs a version above 6 for a new trial.
+Reset with KEY released to establish the initial backup. For a subsequent update, sign the new build with a fresh filename and a version higher than the confirmed backup. Stage it over USB CDC or USART2 and reset. After the verified v7 installation, the next trial requires version 8 or higher.
 
 ## Audit a saved capture
 
@@ -55,4 +55,4 @@ CRC helps detect transfer errors. Ed25519 authenticates the header and payload a
 
 **What does the bench evidence establish?**
 
-The [hardware results](power-cut-evidence.md) document five power-cut checkpoints and two active-image faults. The erased-sector test started after erase completed. A cut during an erase or a flash programming pulse still needs a timed power switch and independent timing evidence. USART2 currently provides byte echo on PA2/PA3 at 115200 8N1. Firmware transfers use USB CDC.
+The [hardware results](power-cut-evidence.md) document five power-cut checkpoints and two active-image faults. The erased-sector test started after erase completed. A cut during an erase or a flash programming pulse still needs a timed power switch and independent timing evidence. USB CDC and [USART2](usart2.md) share the signed staging path. The physical UART test on PA2/PA3 at 115200 8N1 verified v7 promotion.
