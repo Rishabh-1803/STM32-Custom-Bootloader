@@ -29,7 +29,7 @@ def send_block(port, data):
     raise OSError("Receiver did not acknowledge block")
 
 
-def send_image(port, name, image):
+def send_image(port, name, image, *, progress=None):
     metadata = name.encode("ascii") + b"\0" + str(len(image)).encode("ascii") + b"\0"
     if not image or len(metadata) > 128:
         raise ValueError("Expected a nonempty image with a short ASCII filename")
@@ -42,13 +42,15 @@ def send_image(port, name, image):
         chunk = image[offset:offset + 1024]
         width = 128 if len(chunk) <= 128 else 1024
         send_block(port, packet(index % 256, chunk.ljust(width, b"\x1a")))
+        if progress is not None:
+            progress(offset + len(chunk), len(image))
     send_block(port, b"\x04")
     if response(port) != CRC:
         raise OSError("Receiver did not request end of batch")
     send_block(port, packet(0, bytes(128)))
 
 
-def verify_usb_transfer(port, name, image, *, uart=False):
+def verify_usb_transfer(port, name, image, *, uart=False, progress=None):
     if uart:
         for index, byte in enumerate(b"F411-YMODEM", start=1):
             expected = bytes([byte])
@@ -60,7 +62,7 @@ def verify_usb_transfer(port, name, image, *, uart=False):
         port.write(b"\r")
     else:
         port.write(b"U")
-    send_image(port, name, image)
+    send_image(port, name, image, progress=progress)
     expected = f"CRC32 {binascii.crc32(image):08X} {len(image)}"
     reported = port.readline().decode("ascii").strip()
     if reported != expected:
