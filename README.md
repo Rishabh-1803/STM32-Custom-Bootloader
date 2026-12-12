@@ -29,6 +29,10 @@ See the [USART2 procedure and signed v7 results](docs/usart2.md), [bench and int
 
 The header labels describe the ESP32 processor. The CH343 transmits on the line labeled RX and receives on TX. The two boards share ground and use separate power supplies. For the UART test, connect the ST-Link and the COM socket to the PC. Hold Blackpill KEY through reset, release KEY and use the CH343 port at 115200 8N1.
 
+## Desktop updater
+
+Run `python tools/desktop_updater.py` or download the [Windows x64 build](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/workflows/desktop.yml). The [desktop walkthrough](docs/desktop-updater.md) covers offline signature checks, USB and UART RAM tests, flash staging, session logs and read-only ST-Link verification. A successful save is only the staging step. Verify promotion against the exact signed package with `python tools/check_promotion.py <signed-file>`.
+
 ## Automated builds and offline verification
 
 [Host tests](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/workflows/host-tests.yml) run the Python tools and production C logic with simulated flash. [Firmware builds](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/workflows/firmware.yml) compile the loader and blink application for Cortex-M4. Download unsigned ELF, BIN, map files and `sizes.json` from a successful run within 14 days. The build never needs a private key.
