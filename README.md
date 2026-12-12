@@ -1,6 +1,6 @@
 # STM32F411 Blackpill bootloader
 
-Hold PA0 KEY through reset for USB CDC update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo. The loader arms the independent watchdog before the first trial handoff. A hung trial resets automatically and restores the confirmed image. App_Blink confirms after its GPIO and timing check, then resets for promotion.
+Hold PA0 KEY through reset for USB CDC or USART2 update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo and signed YMODEM updates at 115200 8N1. The loader arms the independent watchdog before the first trial handoff. A hung trial resets automatically and restores the confirmed image. App_Blink confirms after its GPIO and timing check, then resets for promotion.
 
 | Region | Start | Capacity |
 |---|---|---|
@@ -11,6 +11,8 @@ Hold PA0 KEY through reset for USB CDC update mode. With KEY released the loader
 | Staging sector 7 | 0x08060000 | 128 KiB |
 
 The current receiver buffers up to 16 KiB in SRAM. A signed package supports 16,304 payload bytes. Its little-endian header contains four ASCII bytes F411, the 32-bit application address, a positive 32-bit version and a 32-bit payload length. The 64-byte Ed25519 signature covers the 16-byte header and the entire payload. Sector 7 stores the signed package inside the existing STG1 readback record. Firmware verifies the package before unlocking flash. A rejected save preserves the previous candidate.
+
+See the [USART2 procedure and signed v7 results](docs/usart2.md), [bench and interview guide](docs/bench-and-interview.md) and [power-cut evidence](docs/power-cut-evidence.md).
 
 ## Bench build and test
 
@@ -35,9 +37,8 @@ First provisioning requires a signed candidate whose payload already matches the
 
 | Date | Recorded milestone |
 |---|---|
-| August 18�25, 2026 | Relocated blink application, button-selected loader handoff and interrupt fix in Git history. |
+| August 18–25, 2026 | Relocated blink application, button-selected loader handoff and interrupt fix in Git history. |
 | November 18, 2026 | Handoff documented the flash-budget review, dual-transport plan and pending bench tests. |
 | December 10, 2026 | Native USB and standalone blink bring-up. The local milestone bundle includes commits a4e1b71 and de199e6. |
 | December 11, 2026 | Verified RAM reception, signed flash staging and independent readback. Published the implementation in PR #9. |
-
-
+| December 12, 2026 | Verified signed v7 staging over USART2, automatic confirmation and backup promotion by SWD readback. |
