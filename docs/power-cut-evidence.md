@@ -32,3 +32,14 @@ The first four rows identify the bootloader reference and pre-cut captures. The 
 | flags.bin | 8 | e135335dcc6313b4c68222a8d1bae4e93809c19fa6850061704f78a3355f8ad3 |
 
 Power was removed with the CPU halted between writes or at the v6 reset handler. Interruptions during an erase, a single programming pulse, or the health-word write itself require separate tests. See [trial and rollback](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/5) and [release qualification](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6).
+
+## Active application recovery
+
+Both reset tests passed on the STM32F411 with v6 confirmed. OpenOCD captured each fault before reset and the restored application five seconds after reset.
+
+| Fault | SHA-256 of the pre-reset capture |
+| --- | --- |
+| Bit 0 flipped at 0x08010400, the only difference across 6,436 bytes | `36a4bdb21f996226c5459c3ecefe4042403c806a9e90f00ac21a2fe9b5cfc281` |
+| All 65,536 bytes of sector 4 read as 0xFF after erase completed | `71189f7fb6aed638640078fba3a35fda6c39c8962e74dcc75935aac948da9063` |
+
+Both restored payloads and the final SWD readback matched the v6 payload byte for byte (SHA-256 `b7cc8922383eaf7bd1b32d4a14b5cdd90ad92fcefb96f8715eae7efde071d4f7`). The backup and candidate each matched the signed 6,532-byte v6 record. Both trial and health markers were intact. Power loss while the erase operation is in progress remains a separate qualification item.
