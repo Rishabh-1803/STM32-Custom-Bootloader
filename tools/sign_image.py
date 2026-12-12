@@ -29,6 +29,7 @@ if __name__ == "__main__":
     parser.add_argument("--version", required=True, type=int)
     parser.add_argument("--encrypted", action="store_true", help="prompt for the private PEM passphrase")
     parser.add_argument("--key-header", type=Path, help="require the matching compiled public key")
+    parser.add_argument("--transport-key", type=Path, help="wrap for an encrypted-only loader using a separate raw 32-byte key")
     args = parser.parse_args()
     password = getpass("Private key passphrase: ").encode() if args.encrypted else None
     try:
@@ -42,5 +43,8 @@ if __name__ == "__main__":
         if load_key(args.key_header).public_bytes_raw() != key.public_key().public_bytes_raw():
             parser.error("Signing key does not match the selected public header")
     signed = package(args.image.read_bytes(), args.version, key)
+    if args.transport_key:
+        from envelope import wrap
+        signed = wrap(signed, key, args.transport_key.read_bytes())
     with args.output.open("xb") as output:
         output.write(signed)

@@ -50,7 +50,7 @@ def transfer(update, progress, log, *, connect=None):
         from serial import Serial
         connect = Serial
     with connect(update.port, 115200, timeout=5, write_timeout=5) as port:
-        result = verify_usb_transfer(port, "update.signed", update.data,
+        result = verify_usb_transfer(port, "update.enc" if update.data.startswith(b"F4E1") else "update.signed", update.data,
                                      uart=update.uart, progress=progress)
         log(result)
         if not update.stage:

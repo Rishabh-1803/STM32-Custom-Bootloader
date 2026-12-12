@@ -3,16 +3,26 @@ import argparse
 import hashlib
 from pathlib import Path
 
+from envelope import MAGIC, authenticate
 from verify_recovery import PUBLIC_HEADER, load_key, verify_package
 
 
 def inspect_update(data, key, current_version=None, reference=None):
-    version, payload = verify_package(data, key)
+    encrypted = data.startswith(MAGIC)
+    if encrypted:
+        version = authenticate(data, key)
+    else:
+        version, payload = verify_package(data, key)
     if current_version is not None:
         if not 1 <= current_version <= 0xffffffff:
             raise ValueError("Expected a positive 32-bit confirmed version")
         if version <= current_version:
             raise ValueError(f"v{version} is not newer than confirmed v{current_version}")
+    if encrypted:
+        if reference is not None:
+            raise ValueError("Compare the reference with the inner signed package, not ciphertext")
+        return (f"PASS v{version}, encrypted envelope signature verified, {len(data)} bytes\n"
+                f"Device decryption pending. Package SHA-256 {hashlib.sha256(data).hexdigest()}")
     if reference is not None and payload != reference:
         raise ValueError("Payload differs from the expected application binary")
     return (f"PASS v{version}, {len(payload)} payload bytes, {len(data)} package bytes\n"

@@ -169,7 +169,7 @@ class Updater:
     def choose(self):
         if self.busy:
             return
-        path = filedialog.askopenfilename(filetypes=[("Signed firmware", "*.signed"), ("All files", "*")])
+        path = filedialog.askopenfilename(filetypes=[("Firmware packages", "*.signed *.enc"), ("All files", "*")])
         if path:
             self.path = Path(path)
             self.file.set(str(self.path))
@@ -204,7 +204,10 @@ class Updater:
                              self.transport.get() == "UART", action == "stage")
             self.log(f"{self.path.name}\n{update.report}")
             if action == "verify":
-                self.finish("Offline: signature and vectors verified. " + ("No confirmed version entered." if update.current is None else "Version check passed."))
+                label = ("Envelope signature verified. Device decryption pending. "
+                         if update.data.startswith(b"F4E1") else "Signature and vectors verified. ")
+                version = "No confirmed version entered." if update.current is None else "Version check passed."
+                self.finish("Offline: " + label + version)
                 return
             if not update.port:
                 raise ValueError("Select the board's serial port and retry.")
