@@ -14,6 +14,21 @@ The current receiver buffers up to 16 KiB in SRAM. A signed package supports 16,
 
 See the [USART2 procedure and signed v7 results](docs/usart2.md), [bench and interview guide](docs/bench-and-interview.md) and [power-cut evidence](docs/power-cut-evidence.md).
 
+## Hardware setup
+
+![STM32F411 Blackpill in the center, blue ST-Link V2 at lower left and ESP32-S3 board at upper right](docs/blackpill-uart-bench.webp)
+
+*Bench wiring with USB cables disconnected.* The blue ST-Link V2 powers the Blackpill and provides SWD for programming and flash readback. The ESP32-S3 board provides a CH343 USB-to-UART bridge through its COM socket.
+
+| ESP32-S3 header | Connection for this bench |
+| --- | --- |
+| RST | GND on the ESP32-S3 board to hold its processor in reset |
+| GND | Blackpill GND |
+| RX | Blackpill PA3 (USART2 RX) |
+| TX | Blackpill PA2 (USART2 TX) |
+
+The header labels describe the ESP32 processor. The CH343 transmits on the line labeled RX and receives on TX. The two boards share ground and use separate power supplies. For the UART test, connect the ST-Link and the COM socket to the PC. Hold Blackpill KEY through reset, release KEY and use the CH343 port at 115200 8N1.
+
 ## Bench build and test
 
 Build Bootloader in CubeIDE using Release. The unoptimized Debug configuration exceeds the 64 KiB partition. Build App_Blink separately. Program Bootloader/Release/Bootloader.elf over SWD with readback verification, preserving the app sector.
