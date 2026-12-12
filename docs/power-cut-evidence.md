@@ -1,6 +1,6 @@
 # STM32F411 power interruption tests
 
-All four tests passed on the 512 KiB Blackpill (device ID 0x431) using ST-Link power, OpenOCD hardware write watchpoints and STM32CubeProgrammer 2.24.0 hot-plug readback.
+All five tests passed on the 512 KiB Blackpill (device ID 0x431) using ST-Link power, OpenOCD hardware write watchpoints and STM32CubeProgrammer 2.24.0 hot-plug readback.
 
 | Phase | State before power removal | Result after power returned |
 | --- | --- | --- |
@@ -8,10 +8,13 @@ All four tests passed on the 512 KiB Blackpill (device ID 0x431) using ST-Link p
 | Restore v5 | Recreated the captured partial v6 image. Watchpoint at 0x080107FC. First 2,048 bytes matched v5 and 4,436 were erased. | Restored v5 again |
 | Trial entry | Hardware breakpoint at 0x080107F0. All 6,436 bytes matched v6. The trial was marked tried and unconfirmed. | Restored v5 |
 | After confirmation | Watchpoint at 0x08065004. The health marker was set while the signed v5 backup was still intact. | Promoted v6 |
+| Backup promotion | Watchpoint at 0x080407FC. Bytes 4 through 2,047 matched v6. The four-byte commit marker and remaining 4,484 bytes were erased. | Rebuilt the complete v6 backup |
 
 The first three post-boot captures were identical. Active flash at 0x08010000 matched the v5 payload. Sector 6 retained the signed v5 backup at 0x08040000. Sector 7 retained the signed v6 candidate at 0x08060000. The words at 0x08065000 were 0x54524931 (tried) and 0xFFFFFFFF (unconfirmed).
 
-After confirmation, the 6,436 active bytes matched the v6 trial payload. Both backup and candidate matched the full 6,532-byte v6 record. The words were 0x54524931 and 0x4F4B4131 (healthy). SHA-256 of the eight flag bytes was `6d4f4c897e5d21794cbec401875ff683e5c16f289c10e4a3d53dd723a828b717`.
+In both tests following confirmation, the 6,436 active bytes matched the v6 trial payload. Both backup and candidate matched the full 6,532-byte v6 record. The words were 0x54524931 and 0x4F4B4131 (healthy). SHA-256 of the eight flag bytes was `6d4f4c897e5d21794cbec401875ff683e5c16f289c10e4a3d53dd723a828b717`.
+
+The promotion test restored the v5 backup while retaining the confirmed v6 candidate, then interrupted the bootloader as it rebuilt sector 6. SHA-256 of the 6,532-byte partial record was `c613dfbc36d10ad8412da8dbda256c9839e4933f7d16e31c59f2402d4eaeed18`.
 
 ## SHA-256 evidence
 
