@@ -1,18 +1,21 @@
 # STM32F411 power interruption tests
 
-All three tests passed on the 512 KiB Blackpill (device ID 0x431) using ST-Link power, OpenOCD hardware write watchpoints and STM32CubeProgrammer 2.24.0 hot-plug readback.
+All four tests passed on the 512 KiB Blackpill (device ID 0x431) using ST-Link power, OpenOCD hardware write watchpoints and STM32CubeProgrammer 2.24.0 hot-plug readback.
 
 | Phase | State before power removal | Result after power returned |
 | --- | --- | --- |
 | Install v6 over v5 | Watchpoint at 0x080103FC. First 1,024 bytes matched v6 and 5,412 were erased. | Restored v5 |
 | Restore v5 | Recreated the captured partial v6 image. Watchpoint at 0x080107FC. First 2,048 bytes matched v5 and 4,436 were erased. | Restored v5 again |
 | Trial entry | Hardware breakpoint at 0x080107F0. All 6,436 bytes matched v6. The trial was marked tried and unconfirmed. | Restored v5 |
+| After confirmation | Watchpoint at 0x08065004. The health marker was set while the signed v5 backup was still intact. | Promoted v6 |
 
-The three post-boot captures were identical. Active flash at 0x08010000 matched the v5 payload. Sector 6 retained the signed v5 backup at 0x08040000. Sector 7 retained the signed v6 candidate at 0x08060000. The words at 0x08065000 were 0x54524931 (tried) and 0xFFFFFFFF (unconfirmed).
+The first three post-boot captures were identical. Active flash at 0x08010000 matched the v5 payload. Sector 6 retained the signed v5 backup at 0x08040000. Sector 7 retained the signed v6 candidate at 0x08060000. The words at 0x08065000 were 0x54524931 (tried) and 0xFFFFFFFF (unconfirmed).
+
+After confirmation, the 6,436 active bytes matched the v6 trial payload. Both backup and candidate matched the full 6,532-byte v6 record. The words were 0x54524931 and 0x4F4B4131 (healthy). SHA-256 of the eight flag bytes was `6d4f4c897e5d21794cbec401875ff683e5c16f289c10e4a3d53dd723a828b717`.
 
 ## SHA-256 evidence
 
-The first four rows identify the bootloader reference and pre-cut captures. The last four apply to all three post-boot captures.
+The first four rows identify the bootloader reference and pre-cut captures. The last four apply to the first three post-boot captures.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -25,4 +28,4 @@ The first four rows identify the bootloader reference and pre-cut captures. The 
 | candidate.bin | 6532 | 1bc5b4a95b368969eb70841f0779dbfeca2dee9fcdf0315f1b356adfaa55bca2 |
 | flags.bin | 8 | e135335dcc6313b4c68222a8d1bae4e93809c19fa6850061704f78a3355f8ad3 |
 
-Power was removed with the CPU halted between writes or at the v6 reset handler. Interruptions during an erase, a single programming pulse, later trial execution or confirmation require separate tests. See [trial and rollback](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/5) and [release qualification](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6).
+Power was removed with the CPU halted between writes or at the v6 reset handler. Interruptions during an erase, a single programming pulse, or the health-word write itself require separate tests. See [trial and rollback](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/5) and [release qualification](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6).
