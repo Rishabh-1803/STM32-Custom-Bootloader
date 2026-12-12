@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReceiverPort:
-    def __init__(self, exe):
-        self.process = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    def __init__(self, exe, *args):
+        self.process = subprocess.Popen([exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.buffer = bytearray()
 
     def write(self, data):
@@ -46,7 +46,8 @@ class ReceiverTests(unittest.TestCase):
         harness.write_text(r"""
 #include <stdio.h>
 #include "ymodem_receiver.h"
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argv;
     char line[2200];
     ymodem_reset();
     while (fgets(line, sizeof line, stdin)) {
@@ -54,8 +55,24 @@ int main(void) {
             unsigned byte;
             if (sscanf(line + i, "%2x", &byte) != 1) return 1;
             uint8_t reply[YMODEM_REPLY_MAX];
-            size_t n = ymodem_feed((uint8_t)byte, reply);
+            size_t n;
+            if (argc > 1) {
+                n = ymodem_uart_feed((uint8_t)byte, reply, 100);
+                if (ymodem_uart_active()) {
+                    uint8_t other[YMODEM_REPLY_MAX];
+                    ymodem_usb_reset();
+                    if (ymodem_usb_feed('U', other, 100)) return 2;
+                }
+            } else {
+                n = ymodem_usb_feed((uint8_t)byte, reply, 100);
+            }
             for (size_t j = 0; j < n; ++j) printf("%02x", reply[j]);
+            uint32_t length, crc;
+            if (ymodem_pending_save(&length, &crc)) {
+                if (!ymodem_uart_active() || !length) return 3;
+                ymodem_save_finished();
+                printf("53415645440a");
+            }
         }
         puts("");
         fflush(stdout);
@@ -75,6 +92,20 @@ int main(void) {
         for data in (bytes(range(251))*42, b"second image"):
             result = verify_usb_transfer(self.port, "app.bin", data)
             self.assertEqual(result, f"CRC32 {binascii.crc32(data):08X} {len(data)}")
+
+    def test_uart_echo_transfer_and_release(self):
+        port = ReceiverPort(self.exe, "uart")
+        self.addCleanup(port.close)
+        image = bytes(range(256)) * 64
+        for finish in (b"\x18", b"P"):
+            port.write(b"U")
+            self.assertEqual(port.read(1), b"U")
+            result = verify_usb_transfer(port, "app.bin", image, uart=True)
+            self.assertEqual(result, f"CRC32 {binascii.crc32(image):08X} 16384")
+            port.write(finish)
+            self.assertEqual(port.readline(), b"SAVED\n" if finish == b"P" else b"")
+            port.write(b"hello")
+            self.assertEqual(port.readline(), b"hello")
 
     def test_retries(self):
         def exchange(frame, reply):

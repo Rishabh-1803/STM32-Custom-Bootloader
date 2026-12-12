@@ -1,0 +1,33 @@
+# USART2 firmware transfer
+
+Enter update mode by holding KEY through reset and releasing KEY after reset.
+Use a 3.3 V UART bridge at 115200 8N1 with a common ground. The STM32
+transmits on PA2 and receives on PA3. Connect the bridge receiver to PA2
+and the bridge transmitter to PA3.
+
+From the repository root, substitute the actual port and binary paths.
+
+```powershell
+python tools/check_uart_echo.py COM7
+python tools/send_firmware.py COM7 App_Blink/Debug/App_Blink.bin --uart
+```
+
+The first command checks individual echoed bytes. The second checks a
+YMODEM transfer into RAM against the device-reported CRC32 and length.
+For the original 10,380-byte reference binary, expect CRC32 9B8AE0B3.
+
+For staging, use a signed package with a higher version than the confirmed
+backup and the matching board key. See the [signing guide](bench-and-interview.md).
+
+```powershell
+python tools/send_firmware.py COM7 blink-v7.signed --uart --persist
+```
+
+After SAVED, reset with KEY released to attempt the trial. Verify promotion
+using the signed record readbacks. SAVED only acknowledges staging.
+
+The UART sender waits for each echoed byte of `F411-YMODEM`, then sends
+carriage return and waits for C. USB retains its single U start command.
+One transport owns the buffer during a session. After the CRC report,
+the UART sender sends CAN to release RAM or P to request signed staging.
+After an interrupted transfer, allow 16 seconds of silence before retrying.

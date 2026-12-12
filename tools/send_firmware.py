@@ -48,8 +48,16 @@ def send_image(port, name, image):
     send_block(port, packet(0, bytes(128)))
 
 
-def verify_usb_transfer(port, name, image):
-    port.write(b"U")
+def verify_usb_transfer(port, name, image, *, uart=False):
+    if uart:
+        for byte in b"F411-YMODEM":
+            expected = bytes([byte])
+            port.write(expected)
+            if port.read(1) != expected:
+                raise OSError("UART handshake failed")
+        port.write(b"\r")
+    else:
+        port.write(b"U")
     send_image(port, name, image)
     expected = f"CRC32 {binascii.crc32(image):08X} {len(image)}"
     reported = port.readline().decode("ascii").strip()
@@ -62,18 +70,22 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port")
     parser.add_argument("image", type=Path)
+    parser.add_argument("--uart", action="store_true", help="select the USART2 handshake")
     parser.add_argument("--persist", action="store_true", help="save the verified image in flash sector 7")
     args = parser.parse_args()
     try:
         import serial
         image = args.image.read_bytes()
         with serial.Serial(args.port, 115200, timeout=5, write_timeout=5) as port:
-            result = verify_usb_transfer(port, args.image.name, image)
+            result = verify_usb_transfer(port, args.image.name, image, uart=args.uart)
             if args.persist:
                 port.write(b"P")
                 if port.readline().strip() != b"SAVED":
                     raise OSError("Flash staging was not confirmed")
                 print("Flash staging verified")
+            elif args.uart:
+                port.write(CAN)
     except (ValueError, OSError, ImportError) as exc:
         parser.exit(1, f"{exc}\n")
-    print(f"USB transfer verified: {result}")
+    transport = "UART" if args.uart else "USB"
+    print(f"{transport} transfer verified: {result}")
