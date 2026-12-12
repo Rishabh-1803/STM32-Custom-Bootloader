@@ -4,7 +4,7 @@ Only the four items below remain in scope. Close the project when each has evide
 
 | Work item | Existing evidence | Remaining evidence |
 | --- | --- | --- |
-| [Encrypted firmware packages](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/11) | Ed25519 signatures authenticate plaintext packages. | Authenticated encryption, provisioning and device-side decryption, with successful install and failed wrong-key, tamper and truncation cases. |
+| [Encrypted firmware packages](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/11) | [Optional encrypted transport](encrypted-updates.md) and Python-to-C host tests. | Physical provisioning, successful install and device rejection of wrong-key, tampered and truncated inputs with unchanged recovery records. |
 | [Automated hardware-in-the-loop testing](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6) | Manual fault tests, host automation, a compiled relay sketch and readback tools. | Physical automated cycles with independent power and boot observations, failure detection and reproducible logs. Qualify only measured timings. |
 | [Production key management](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/12) | Passphrase-protected development PEM copies and public-key checks. | Production custody, signing authorization, separation from development, audit, rotation, revocation and recovery demonstrations. |
 | [Protected anti-rollback storage](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/13) | The valid backup in writable flash supplies a version comparison. | A protected persistent floor that survives loss or replay of ordinary records, with interrupted promotion and recovery tests. |

@@ -37,6 +37,10 @@ The header labels describe the ESP32 processor. The CH343 transmits on the line 
 
 See the [student project checkpoint](docs/bench-checkpoint.md) for repeatable RAM transfers, JSONL reports, read-only promotion checks, the optional ESP32-S3 relay fixture and encrypted development key copies. Physical timing qualification remains open.
 
+## Encrypted transport preview
+
+The [private F4E1 bench profile](docs/encrypted-updates.md) wraps a signed update in authenticated encryption and limits the application to 16,196 bytes. The normal build and existing release binaries keep their original format. Physical encrypted installation and rejection checks remain open. Do not share the private loader because it embeds the transport key.
+
 ## Desktop updater
 
 Run `python tools/desktop_updater.py` or download the [Windows x64 build](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/workflows/desktop.yml). The [desktop walkthrough](docs/desktop-updater.md) covers offline signature checks, USB and UART RAM tests, flash staging, session logs and read-only ST-Link verification. A successful save is only the staging step. Verify promotion against the exact signed package with `python tools/check_promotion.py <signed-file>`.

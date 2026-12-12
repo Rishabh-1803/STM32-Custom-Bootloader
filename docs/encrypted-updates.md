@@ -1,0 +1,46 @@
+# Encrypted transport on the development board
+
+Issue #11 is open until the physical tests below pass. The ordinary build and existing prereleases accept the original signed format. The optional encrypted-only build accepts F4E1 for **new saves**. Both profiles boot the same signed records already on the board. A RAM-only transfer reports the wire CRC and cannot demonstrate decryption.
+
+## Boundaries
+
+- The outer Ed25519 signature lets the desktop updater verify the sender and metadata without knowing the transport key. The computer that creates the encrypted package still has access to the plaintext.
+- ChaCha20-Poly1305 protects the signed update during distribution and transfer. The decrypted signed record remains readable in flash. This does not provide storage encryption or protected rollback.
+- The private development loader embeds a 32-byte symmetric key. A reader with firmware or debug access can extract it. Keep private build files, maps, dumps and key files away from public artifacts. Never use a production key with this profile.
+- Use a fresh random key per development board and independent Ed25519 keys. Never reuse a nonce with the same key. The signer generates a fresh 96-bit nonce for every package. Restrict this profile to small bench runs.
+- No key is needed to run the ordinary build or to download the existing releases. The optional ESP32 relay is unrelated to decryption.
+
+## Private bench build
+
+On the trusted signing machine, from the repository root, create the key once in a private folder outside Git. Restrict access to your account and keep a separate protected backup. This example refuses to replace an existing key.
+
+```powershell
+$transport = Join-Path $HOME 'blackpill-transport.key'
+python -c "import os,sys; f=open(sys.argv[1],'xb'); f.write(os.urandom(32)); f.close()" $transport
+python tools/build_firmware.py --transport-key $transport
+```
+
+Use Arm GNU Toolchain on PATH or supply the existing `--toolchain-bin` option. Only proceed after a successful build. The private output is under `.build/private-firmware/`. The CI build uses a throwaway key and uploads only the ordinary public profile.
+
+For an already provisioned board confirmed at v7, prepare an exact signed reference and encrypted candidate using the same immutable application binary. Substitute the actual version and matching PEM. Add `--encrypted` to each signing command if the signing PEM is passphrase-protected. That flag concerns PEM storage only.
+
+```powershell
+$out = '.build/private-firmware'
+$key = '.bench-keys/development.pem'
+$header = 'Bootloader/Core/Inc/bench_public_key.h'
+python tools/sign_image.py "$out/App_Blink.bin" "$out/v8.signed" --version 8 --key $key --key-header $header
+python tools/sign_image.py "$out/App_Blink.bin" "$out/v8.enc" --version 8 --key $key --key-header $header --transport-key $transport
+python tools/verify_package.py "$out/v8.enc" --current-version 7
+```
+
+## Physical acceptance checklist
+
+1. Capture the current loader and complete active, backup, candidate and flag evidence. Confirm the recovery package and ST-Link restore path. Keep these captures private.
+2. Install the private loader only on the intended STM32F411 bench board, preserving the already provisioned application and sectors 4 through 7. Verify the loader and confirm the baseline still boots.
+3. With a recoverable baseline, exercise wrong-key, modified, truncated and ordinary signed inputs. Check the device's refusal and compare before/after captures. A desktop refusal alone does not test the device.
+4. Transfer the correct encrypted package. Keep power connected through staging. Reset with KEY released and observe the trial and promotion. Check the exact inner plaintext record using `python tools/check_promotion.py .build/private-firmware/v8.signed`. Keep UART and USB evidence distinct.
+5. Repeat the recovery test with an unconfirmed trial. Record versions, build hashes and observed states. Never upload the private loader or transport key.
+
+## F4E1 format
+
+The first 28 bytes contain little-endian fields using Python struct format `<4sIII12s`. They are magic F4E1, target 0x08010000, version, inner length and nonce. The complete header is authenticated as associated data. It is followed by ciphertext of the original F411 signed package, a 16-byte authentication tag and a 64-byte Ed25519 signature over everything preceding the signature. The inner and outer target and version must match. The 16,384-byte wire limit leaves 16,196 bytes for the application. The receiver recomputes the stored record CRC from the signed inner bytes.
