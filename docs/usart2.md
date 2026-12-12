@@ -50,3 +50,22 @@ against the bench public key. The flags were 0x54524931 and 0x4F4B4131.
 | Signed v7 package | 6564 | 5aab028bd917983ea4a3ddbe6a48deb27696db4456e4e8621e874426e9b728e4 |
 | Active blink payload | 6484 | 52993f321aa4888a7776afd7c2d135bc2094326ab2f0c37fd15edcf83c3893c0 |
 | Backup and candidate, each | 6580 | 125020b09fc0ff96a73280d4da41db1e155b731f156774294db9b65776975792 |
+
+## Rejection tests on the confirmed v7 board
+
+With KEY held through reset, the host sent two copies of the signed v7
+package over USART2. Each copy had one bit flipped. Both transfers completed
+with matching host and device CRCs. The loader answered FAILED to each
+request to persist the package.
+
+| Change | Package bytes | Transfer CRC32 |
+| --- | ---: | --- |
+| Bit 0 of payload byte 1024 (zero-based) | 6564 | 7BACEF2A |
+| Bit 0 of the last signature byte | 6564 | 41B5F24C |
+
+After both attempts, the active application, backup record, candidate
+record and eight flag bytes matched the original v7 captures byte for
+byte. Both stored Ed25519 signatures verified with the bench public key.
+
+If the handshake times out, hold KEY, tap RESET, then release KEY and retry.
+The CH343 stays on its existing port while the Blackpill resets.
