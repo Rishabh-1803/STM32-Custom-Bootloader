@@ -31,3 +31,22 @@ carriage return and waits for C. USB retains its single U start command.
 One transport owns the buffer during a session. After the CRC report,
 the UART sender sends CAN to release RAM or P to request signed staging.
 After an interrupted transfer, allow 16 seconds of silence before retrying.
+
+## Verified STM32F411 run
+
+The CH343 on COM7 echoed the 10,380-byte reference at 115200 8N1. With the
+dual-transport Release loader, the receiver reported CRC32 9B8AE0B3 for
+the same reference over YMODEM. A second transfer staged the signed v7
+Release blink package with CRC32 36B2C2DA. Version 7 uses the same application
+bytes as the earlier v5 build, with a new signed version header.
+
+After reset with KEY released, SWD hot-plug readback matched the complete
+application and both copies of the signed record. Both signatures verified
+against the bench public key. The flags were 0x54524931 and 0x4F4B4131.
+
+| Artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Release loader | 32940 | a778d6b10fcaed59234c50e23094bfab2683f402554bdc266f4645905217517b |
+| Signed v7 package | 6564 | 5aab028bd917983ea4a3ddbe6a48deb27696db4456e4e8621e874426e9b728e4 |
+| Active blink payload | 6484 | 52993f321aa4888a7776afd7c2d135bc2094326ab2f0c37fd15edcf83c3893c0 |
+| Backup and candidate, each | 6580 | 125020b09fc0ff96a73280d4da41db1e155b731f156774294db9b65776975792 |
