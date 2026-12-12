@@ -29,6 +29,11 @@
 #include "signed_image.h"
 #include "authenticated_boot.h"
 #include "bench_public_key.h"
+#ifdef F411_ENCRYPTED_ONLY
+#include "envelope.h"
+#include "monocypher.h"
+#include "transport_key.h"
+#endif
 #include <string.h>
 /* USER CODE END Includes */
 
@@ -175,7 +180,16 @@ int main(void)
     {
       static uint8_t saved[] = "SAVED\n";
       static uint8_t failed[] = "FAILED\n";
+#ifdef F411_ENCRYPTED_ONLY
+      static uint8_t inner[16384];
+      uint32_t inner_crc = 0;
+      uint32_t n = envelope_open(inner, candidate, length, bench_public_key,
+                                 transport_key, &inner_crc);
+      int ok = n && SaveCandidate(inner, n, inner_crc);
+      crypto_wipe(inner, sizeof inner);
+#else
       int ok = SaveCandidate(candidate, length, crc);
+#endif
       uint8_t *response = ok ? saved : failed;
       uint16_t count = ok ? sizeof(saved)-1 : sizeof(failed)-1;
       if (ymodem_uart_active())

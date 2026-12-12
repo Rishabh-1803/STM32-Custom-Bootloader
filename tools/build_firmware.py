@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 USB = "Middlewares/ST/STM32_USB_Device_Library"
@@ -34,7 +35,7 @@ def check_image(name, image, ram):
             "sha256": hashlib.sha256(image).hexdigest()}
 
 
-def build(name, out, prefix):
+def build(name, out, prefix, key_dir=None):
     project = ROOT / name
     dirs = ["Core/Src", HAL + "/Src"]
     includes = ["Core/Inc", HAL + "/Inc", HAL + "/Inc/Legacy",
@@ -50,6 +51,7 @@ def build(name, out, prefix):
         "-mfloat-abi=hard", "-std=gnu11", "-Os", "-DUSE_HAL_DRIVER", "-DSTM32F411xE",
         "-ffunction-sections", "-fdata-sections", "-Wall", "--specs=nano.specs",
         "--specs=nosys.specs", "-static", *("-I" + d for d in includes),
+        *(["-DF411_ENCRYPTED_ONLY", "-I" + str(key_dir)] if key_dir else []),
         *sources, "Core/Startup/startup_stm32f411ceux.s", "-T", "STM32F411CEUX_FLASH.ld",
         "-Wl,--gc-sections", "-Wl,-Map=" + str(out / (name + ".map")),
         "-Wl,--start-group", "-lc", "-lm", "-Wl,--end-group", "-o", elf],
@@ -66,18 +68,33 @@ def build(name, out, prefix):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--toolchain-bin", type=Path, help="Directory containing arm-none-eabi-gcc")
+    parser.add_argument("--transport-key", type=Path, help="private development build only, embeds raw 32-byte key")
     args = parser.parse_args()
     prefix = "arm-none-eabi-"
     if args.toolchain_bin:
         prefix = str(args.toolchain_bin.resolve() / prefix)
-    out = ROOT / ".build" / "firmware"
+    out = ROOT / ".build" / ("private-firmware" if args.transport_key else "firmware")
     out.mkdir(parents=True, exist_ok=True)
     report = out / "sizes.json"
     report.unlink(missing_ok=True)
     results = {"compiler": subprocess.check_output([prefix + "gcc", "--version"],
                                                   text=True).splitlines()[0]}
-    for name in TARGETS:
-        results[name] = build(name, out, prefix)
+    with tempfile.TemporaryDirectory() as tmp:
+        key_dir = None
+        if args.transport_key:
+            key = args.transport_key.read_bytes()
+            if len(key) != 32:
+                parser.error("Expected 32 random bytes")
+            key_dir = Path(tmp)
+            values = ",".join(map(str, key))
+            (key_dir / "transport_key.h").write_text(
+                "static const unsigned char transport_key[32] = {" + values + "};")
+        for name in TARGETS:
+            results[name] = build(name, out, prefix, key_dir if name == "Bootloader" else None)
+    if args.transport_key:
+        results["App_Blink"]["signed_package_free_bytes"] -= 108
+        if results["App_Blink"]["signed_package_free_bytes"] < 0:
+            raise ValueError("Application exceeds encrypted package limit")
     summary = json.dumps(results, indent=2)
     report.write_text(summary + "\n", encoding="utf-8")
     print(summary)
