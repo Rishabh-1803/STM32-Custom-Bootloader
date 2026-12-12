@@ -50,11 +50,13 @@ def send_image(port, name, image):
 
 def verify_usb_transfer(port, name, image, *, uart=False):
     if uart:
-        for byte in b"F411-YMODEM":
+        for index, byte in enumerate(b"F411-YMODEM", start=1):
             expected = bytes([byte])
             port.write(expected)
-            if port.read(1) != expected:
-                raise OSError("UART handshake failed")
+            received = port.read(1)
+            if received != expected:
+                actual = received.hex() or "timeout"
+                raise OSError(f"UART handshake byte {index}: expected {byte:02x}, got {actual}")
         port.write(b"\r")
     else:
         port.write(b"U")
