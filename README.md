@@ -29,6 +29,10 @@ See the [USART2 procedure and signed v7 results](docs/usart2.md), [bench and int
 
 The header labels describe the ESP32 processor. The CH343 transmits on the line labeled RX and receives on TX. The two boards share ground and use separate power supplies. For the UART test, connect the ST-Link and the COM socket to the PC. Hold Blackpill KEY through reset, release KEY and use the CH343 port at 115200 8N1.
 
+## Test automation and key storage
+
+See the [student project checkpoint](docs/bench-checkpoint.md) for repeatable RAM transfers, JSONL reports, read-only promotion checks, the optional ESP32-S3 relay fixture and encrypted development key copies. Physical timing qualification remains open.
+
 ## Desktop updater
 
 Run `python tools/desktop_updater.py` or download the [Windows x64 build](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/workflows/desktop.yml). The [desktop walkthrough](docs/desktop-updater.md) covers offline signature checks, USB and UART RAM tests, flash staging, session logs and read-only ST-Link verification. A successful save is only the staging step. Verify promotion against the exact signed package with `python tools/check_promotion.py <signed-file>`.
