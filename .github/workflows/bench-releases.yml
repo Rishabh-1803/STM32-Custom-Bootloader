@@ -1,0 +1,76 @@
+name: Publish verified bench images
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/bench-releases.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tag: v0.2.0
+            revision: a9f4af5eabb37c61bb2f03ed3617007c8ccfb243
+          - tag: v0.3.0-rc.1
+            revision: ee8a7427389bde3250df63ccdc35867638caa8d8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ matrix.tag }}
+          path: tagged
+          persist-credentials: false
+      - name: Build the pinned loader and check the signed application and HEX
+        run: |
+          test "$(git -C tagged rev-parse HEAD)" = "${{ matrix.revision }}"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi libnewlib-dev
+          python3 -m pip install intelhex==2.3.0 'cryptography>=40'
+          cp tools/build_firmware.py tagged/tools/
+          python3 tagged/tools/build_firmware.py
+          python3 tools/release_images.py '${{ matrix.tag }}' tagged tagged/.build/firmware/Bootloader.bin images
+          cd images
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.tag }}
+          path: images/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Append missing assets only to the two existing prereleases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for tag in v0.2.0 v0.3.0-rc.1; do
+            test "$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)" = true
+            (cd "$tag" && sha256sum -c SHA256SUMS.txt)
+            for file in "$tag"/*; do
+              name=$(basename "$file")
+              if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
+                mkdir -p previous
+                gh release download "$tag" -p "$name" -D "previous/$tag"
+                cmp "$file" "previous/$tag/$name"
+              else
+                gh release upload "$tag" "$file"
+              fi
+            done
+          done
