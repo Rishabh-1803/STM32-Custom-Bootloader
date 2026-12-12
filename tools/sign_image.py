@@ -1,6 +1,7 @@
 """Sign a bounded Blackpill staging package using an externally supplied Ed25519 PEM."""
 import argparse
 import struct
+from getpass import getpass
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
@@ -26,10 +27,20 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--key", required=True, type=Path)
     parser.add_argument("--version", required=True, type=int)
+    parser.add_argument("--encrypted", action="store_true", help="prompt for the private PEM passphrase")
+    parser.add_argument("--key-header", type=Path, help="require the matching compiled public key")
     args = parser.parse_args()
-    key = serialization.load_pem_private_key(args.key.read_bytes(), password=None)
+    password = getpass("Private key passphrase: ").encode() if args.encrypted else None
+    try:
+        key = serialization.load_pem_private_key(args.key.read_bytes(), password=password)
+    except (ValueError, TypeError, OSError):
+        parser.error("Cannot open PEM. Check key type, --encrypted and passphrase.")
     if not isinstance(key, Ed25519PrivateKey):
         parser.error("Expected an Ed25519 signing key")
+    if args.key_header:
+        from verify_recovery import load_key
+        if load_key(args.key_header).public_bytes_raw() != key.public_key().public_bytes_raw():
+            parser.error("Signing key does not match the selected public header")
     signed = package(args.image.read_bytes(), args.version, key)
     with args.output.open("xb") as output:
         output.write(signed)
