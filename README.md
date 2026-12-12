@@ -29,6 +29,23 @@ See the [USART2 procedure and signed v7 results](docs/usart2.md), [bench and int
 
 The header labels describe the ESP32 processor. The CH343 transmits on the line labeled RX and receives on TX. The two boards share ground and use separate power supplies. For the UART test, connect the ST-Link and the COM socket to the PC. Hold Blackpill KEY through reset, release KEY and use the CH343 port at 115200 8N1.
 
+## Automated builds and offline verification
+
+[Host tests](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/workflows/host-tests.yml) run the Python tools and production C logic with simulated flash. [Firmware builds](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/workflows/firmware.yml) compile the loader and blink application for Cortex-M4. Download unsigned ELF, BIN, map files and `sizes.json` from a successful run within 14 days. The build never needs a private key.
+
+With Arm GNU Toolchain and newlib-nano on PATH, run from the repository root:
+
+    python tools/build_firmware.py
+
+Alternatively pass `--toolchain-bin` with the directory containing arm-none-eabi-gcc. Outputs go to `.build/firmware/`. Check for a successful exit before using any output. RAM figures include linked data and BSS reservations. They do not measure peak stack use. The application has a 64 KiB slot but must fit the smaller 16,304-byte payload limit to use this updater.
+
+For example, if the confirmed board version is 7 and the local development key matches the board, prepare and check a new package offline:
+
+    python tools/sign_image.py .build/firmware/App_Blink.bin .build/firmware/blink-v8.signed --key .bench-keys/development.pem --version 8
+    python tools/verify_package.py .build/firmware/blink-v8.signed --current-version 7 --reference .build/firmware/App_Blink.bin
+
+Use the actual confirmed version from readback. The verifier checks the signature, target, vectors, version and exact payload. It prints SHA-256 hashes and never opens a port. For another trust anchor supply `--key-header`. A successful check does not establish board compatibility or application health.
+
 ## Bench build and test
 
 Build Bootloader in CubeIDE using Release. The unoptimized Debug configuration exceeds the 64 KiB partition. Build App_Blink separately. Program Bootloader/Release/Bootloader.elf over SWD with readback verification, preserving the app sector.
@@ -52,7 +69,7 @@ First provisioning requires a signed candidate whose payload already matches the
 
 | Date | Recorded milestone |
 |---|---|
-| August 18–25, 2026 | Relocated blink application, button-selected loader handoff and interrupt fix in Git history. |
+| August 18-25, 2026 | Relocated blink application, button-selected loader handoff and interrupt fix in Git history. |
 | November 18, 2026 | Handoff documented the flash-budget review, dual-transport plan and pending bench tests. |
 | December 10, 2026 | Native USB and standalone blink bring-up. The local milestone bundle includes commits a4e1b71 and de199e6. |
 | December 11, 2026 | Verified RAM reception, signed flash staging and independent readback. Published the implementation in PR #9. |
