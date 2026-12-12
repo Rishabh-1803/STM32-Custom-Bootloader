@@ -11,16 +11,26 @@ from serial.tools import list_ports
 from update_session import prepare, transfer, default_header
 from verify_recovery import load_key
 
-INK, TEAL, PAPER = "#142c40", "#006c62", "#f2f6f9"
+def enable_dpi():
+    """Request native rendering before Tk creates its first window."""
+    if sys.platform == "win32":
+        import ctypes
+        user = ctypes.windll.user32
+        try:
+            # Windows 10 per-monitor v2. A manifest may already set awareness.
+            if user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+                return
+        except AttributeError:
+            pass
+        user.SetProcessDPIAware()
 
 
 class Updater:
     def __init__(self, root):
         self.root = root
-        root.title("Blackpill  |  Firmware updater")
-        root.configure(bg=PAPER)
+        root.title("STM32F411 Blackpill Firmware Updater")
         root.columnconfigure(0, weight=1)
-        root.rowconfigure(4, weight=1)
+        root.rowconfigure(3, weight=1)
         self.queue = Queue()
         self.busy = False
         self.path = None
@@ -31,78 +41,101 @@ class Updater:
         self.status = tk.StringVar(value="Choose a signed package to begin.")
         self.file = tk.StringVar(value="No package selected")
         self.percent = tk.StringVar(value="0%")
-        style = ttk.Style()
-        style.theme_use("clam")
-        style.configure(".", font=("Segoe UI", 10), foreground=INK)
-        style.configure("TFrame", background=PAPER)
-        style.configure("TLabel", background=PAPER)
-        style.configure("TButton", padding=(12, 7), background="#dfe8ef", borderwidth=0)
-        style.configure("Primary.TButton", background=TEAL, foreground="white")
-        style.map("Primary.TButton", background=[("disabled", "#c1cfd7"), ("active", "#00564f")])
-        style.configure("Horizontal.TProgressbar", background=TEAL, troughcolor="#dce5ec",
-                        borderwidth=0, thickness=8)
-        header = tk.Frame(root, bg=INK, padx=24, pady=16)
-        header.grid(row=0, column=0, sticky="ew")
-        tk.Label(header, text="Blackpill firmware updater", fg="white", bg=INK,
-                 font=("Segoe UI", 17, "bold")).pack(side="left")
-        tk.Label(header, text="STM32F411   /   Ed25519", fg="#91e0d3", bg=INK,
-                 font=("Segoe UI", 10, "bold")).pack(side="right")
+        style = ttk.Style(root)
+        if "vista" in style.theme_names():
+            style.theme_use("vista")
+        # Point sizes follow Tk's display scaling. Leave system colours intact.
+        self.unit = max(1, round(root.winfo_fpixels("1i") / 12))
+        u = self.unit
+        menu = tk.Menu(root)
+        files = tk.Menu(menu, tearoff=False)
+        files.add_command(label="Open package...", command=self.choose, accelerator="Ctrl+O")
+        files.add_command(label="Save log as...", command=self.save, accelerator="Ctrl+S")
+        files.add_separator()
+        files.add_command(label="Exit", command=self.close)
+        menu.add_cascade(label="File", menu=files)
+        menu.add_command(label="Refresh ports", command=self.scan)
+        menu.add_command(label="Help", command=self.help)
+        root.configure(menu=menu)
+        root.bind("<Control-o>", lambda e: self.choose())
+        root.bind("<Control-s>", lambda e: self.save())
 
-        def row(index):
-            frame = ttk.Frame(root)
-            frame.grid(row=index, column=0, sticky="nsew", padx=24, pady=(14, 0))
+        def group(index, label):
+            frame = ttk.LabelFrame(root, text=label, padding=u)
+            frame.grid(row=index, column=0, sticky="nsew", padx=2*u, pady=(u, 0))
             return frame
 
-        files = row(1)
-        files.columnconfigure(0, weight=1)
-        ttk.Label(files, text="01   SIGNED PACKAGE", foreground=TEAL).grid(sticky="w")
-        ttk.Label(files, textvariable=self.file, width=32, anchor="w").grid(row=1, column=0, sticky="ew")
-        self.browse = ttk.Button(files, text="Choose file…", command=self.choose)
-        self.browse.grid(row=1, column=1, padx=(8, 0))
-        self.verify = ttk.Button(files, text="Verify offline", command=lambda: self.start("verify"))
-        self.verify.grid(row=1, column=2, padx=(8, 0))
+        package = group(0, "Firmware package")
+        package.columnconfigure(0, weight=1)
+        self.filename = ttk.Entry(package, textvariable=self.file, state="readonly", width=40)
+        self.filename.grid(row=0, column=0, sticky="ew")
+        self.browse = ttk.Button(package, text="Browse...", command=self.choose)
+        self.browse.grid(row=0, column=1, padx=u)
+        self.verify = ttk.Button(package, text="Verify offline", command=lambda: self.start("verify"))
+        self.verify.grid(row=0, column=2)
 
-        device = row(2)
+        device = group(1, "Connection")
         device.columnconfigure(1, weight=1)
-        for col, title in enumerate(("Transport", "Serial port", "", "Confirmed version")):
-            ttk.Label(device, text=title).grid(row=0, column=col, sticky="w")
+        for col, label in enumerate(("Interface", "Serial port", "", "Confirmed version")):
+            ttk.Label(device, text=label).grid(row=0, column=col, sticky="w")
         self.mode = ttk.Combobox(device, values=("USB CDC", "UART"), textvariable=self.transport,
                                  state="readonly", width=11)
-        self.ports = ttk.Combobox(device, textvariable=self.selected, state="readonly", width=25)
+        self.ports = ttk.Combobox(device, textvariable=self.selected, state="readonly", width=31)
         self.refresh = ttk.Button(device, text="Refresh", command=self.scan)
         self.version = ttk.Entry(device, textvariable=self.current, width=16)
         for col, item in enumerate((self.mode, self.ports, self.refresh, self.version)):
-            item.grid(row=1, column=col, sticky="ew", padx=(0, 10 if col < 3 else 0), pady=4)
-        ttk.Label(device, text="Hold KEY through RESET, then release KEY. Use the confirmed version from readback for staging.",
-                  wraplength=680).grid(row=2, column=0, columnspan=4, sticky="w", pady=(4, 0))
-        actions = row(3)
+            item.grid(row=1, column=col, sticky="ew", padx=(0, u if col < 3 else 0), pady=u//2)
+        self.hint = tk.StringVar()
+        ttk.Label(device, textvariable=self.hint).grid(row=2, column=0, columnspan=4, sticky="w")
+
+        actions = group(2, "Transfer")
         actions.columnconfigure(0, weight=1)
-        ttk.Label(actions, text="02   TRANSFER", foreground=TEAL).grid(row=0, column=0, sticky="w")
-        self.ram = ttk.Button(actions, text="Test in RAM", command=lambda: self.start("ram"))
-        self.ram.grid(row=0, column=1, padx=10)
-        self.flash = ttk.Button(actions, text="Stage to flash…", style="Primary.TButton",
-                                command=lambda: self.start("stage"))
-        self.flash.grid(row=0, column=2)
         self.bar = ttk.Progressbar(actions, maximum=100)
-        self.bar.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(12, 5))
-        ttk.Label(actions, textvariable=self.status, wraplength=590).grid(row=2, column=0, columnspan=2, sticky="w")
-        ttk.Label(actions, textvariable=self.percent).grid(row=2, column=2, sticky="e")
-        history = row(4)
+        self.bar.grid(row=0, column=0, sticky="ew")
+        ttk.Label(actions, textvariable=self.percent, width=5, anchor="e").grid(row=0, column=1)
+        self.ram = ttk.Button(actions, text="Test in RAM", command=lambda: self.start("ram"))
+        self.ram.grid(row=0, column=2, padx=u)
+        self.flash = ttk.Button(actions, text="Stage to flash...", command=lambda: self.start("stage"))
+        self.flash.grid(row=0, column=3)
+
+        history = group(3, "Session log")
         history.columnconfigure(0, weight=1)
-        history.rowconfigure(1, weight=1)
-        ttk.Label(history, text="SESSION LOG", foreground=TEAL).grid(row=0, column=0, sticky="w")
-        ttk.Button(history, text="Save log…", command=self.save).grid(row=0, column=1, sticky="e")
-        self.logbox = tk.Text(history, height=8, width=80, state="disabled", wrap="word",
-                              bg=INK, fg="#e3f5ff", font=("Consolas", 10), bd=0, padx=12, pady=9)
-        self.logbox.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(6, 20))
+        history.rowconfigure(0, weight=1)
+        self.logbox = tk.Text(history, height=10, width=86, state="disabled", wrap="char",
+                              font=("Consolas", 10), relief="sunken", bd=1, padx=u, pady=u)
+        self.logbox.grid(row=0, column=0, columnspan=2, sticky="nsew")
         scroll = ttk.Scrollbar(history, command=self.logbox.yview)
-        scroll.grid(row=1, column=2, sticky="ns", pady=(6, 20))
+        scroll.grid(row=0, column=2, sticky="ns")
         self.logbox.configure(yscrollcommand=scroll.set)
+        ttk.Button(history, text="Save log...", command=self.save).grid(row=1, column=1, sticky="e", pady=(u, 0))
+        status = ttk.Frame(root, relief="sunken", padding=u//2)
+        status.grid(row=4, column=0, sticky="ew", pady=(u, 0))
+        status.columnconfigure(0, weight=1)
+        self.state_label = ttk.Label(status, textvariable=self.status, width=1, anchor="w")
+        self.state_label.grid(row=0, column=0, sticky="ew")
+        status.bind("<Configure>", lambda e: self.state_label.configure(wraplength=max(100, e.width-3*u)))
+        ttk.Sizegrip(status).grid(row=0, column=1, sticky="se")
         self.controls = [self.browse, self.verify, self.mode, self.ports, self.refresh,
                          self.version, self.ram, self.flash]
+        self.selected.trace_add("write", self.buttons)
+        self.current.trace_add("write", self.buttons)
         self.scan()
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(80, self.poll)
+
+    def help(self):
+        messagebox.showinfo("Using the updater",
+            "Browse verifies the file automatically. Verify offline repeats that check.\n\n"
+            "For transfer, hold KEY through RESET, release KEY and refresh ports. Select the "
+            "board or UART bridge. A listed port does not guarantee a connected board.\n\n"
+            "Test in RAM leaves flash unchanged. Staging requires the confirmed version from "
+            "readback. After staging, reset with KEY released and verify promotion separately.")
+
+    def buttons(self, *_):
+        ready = not self.busy and self.path is not None and self.selected.get() in self.port_map
+        self.ram.state(["!disabled" if ready else "disabled"])
+        self.flash.state(["!disabled" if ready and self.current.get().strip() else "disabled"])
+        self.verify.state(["!disabled" if self.path and not self.busy else "disabled"])
 
     def log(self, text):
         self.logbox.configure(state="normal")
@@ -111,21 +144,36 @@ class Updater:
         self.logbox.configure(state="disabled")
 
     def scan(self):
+        if self.busy:
+            return
+        hidden = 0
         try:
-            self.port_map = {f"{p.device}  ·  {p.description}": p.device for p in sorted(list_ports.comports())}
+            ports = sorted(list_ports.comports())
+            self.port_map = {}
+            for p in ports:
+                if "bluetooth" in str(p.description).lower() or "BTHENUM" in str(p.hwid).upper():
+                    hidden += 1
+                    continue
+                self.port_map[f"{p.device} - {p.description}"] = p.device
         except OSError as error:
             self.port_map = {}
             self.log(str(error))
         self.ports["values"] = tuple(self.port_map)
         if self.selected.get() not in self.port_map:
             self.selected.set("")
-        self.log(f"{len(self.port_map)} serial port(s) found. Offline verification is available.")
+        self.hint.set("Select the board or UART bridge. Port identity is not verified." if self.port_map
+                      else "Offline mode. Connect a board or UART bridge, then click Refresh.")
+        self.log(f"Port scan: {len(self.port_map)} available, {hidden} Bluetooth hidden. No board queried.")
+        self.buttons()
 
     def choose(self):
+        if self.busy:
+            return
         path = filedialog.askopenfilename(filetypes=[("Signed firmware", "*.signed"), ("All files", "*")])
         if path:
             self.path = Path(path)
-            self.file.set(self.path.name)
+            self.file.set(str(self.path))
+            self.filename.xview_moveto(1)
             self.start("verify")
 
     def save(self):
@@ -140,6 +188,7 @@ class Updater:
         self.busy = False
         for item in self.controls:
             item.state(["!disabled"])
+        self.buttons()
         self.status.set(text)
         self.log(text)
 
@@ -155,7 +204,7 @@ class Updater:
                              self.transport.get() == "UART", action == "stage")
             self.log(f"{self.path.name}\n{update.report}")
             if action == "verify":
-                self.finish("Signature and vectors verified." + (" Version check skipped." if update.current is None else " Version check passed."))
+                self.finish("Offline: signature and vectors verified. " + ("No confirmed version entered." if update.current is None else "Version check passed."))
                 return
             if not update.port:
                 raise ValueError("Select the board's serial port and retry.")
@@ -210,11 +259,12 @@ class Updater:
 
 
 if __name__ == "__main__":
+    enable_dpi()
     window = tk.Tk()
     window.withdraw()
     app = Updater(window)
     window.update_idletasks()
-    window.minsize(window.winfo_reqwidth(), window.winfo_reqheight() - 65)
+    window.minsize(window.winfo_reqwidth(), window.winfo_reqheight() - app.unit * 7)
     if "--self-test" in sys.argv:
         load_key(default_header())
         window.destroy()
