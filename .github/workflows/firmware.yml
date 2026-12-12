@@ -28,6 +28,10 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat .build/firmware/sizes.json >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile encrypted profile with a disposable key outside public artifacts
+        run: |
+          python3 -c 'import os, pathlib; pathlib.Path(os.environ["RUNNER_TEMP"], "test.key").write_bytes(os.urandom(32))'
+          python3 tools/build_firmware.py --transport-key "$RUNNER_TEMP/test.key"
       - uses: actions/upload-artifact@v4
         with:
           name: stm32f411-unsigned-${{ github.sha }}
