@@ -32,3 +32,21 @@ Each cycle starts with ID and BASE? (four seconds, 200 samples). An unstable rai
 The host requires a continuously low rail from 0.5 s through the last sample before release, a continuously high rail from 0.5 s after release and at least five blink transitions in the last seven seconds with 0.8 to 1.2 s spacing. These are bench acceptance windows. A digital low does not measure residual voltage. The LED pattern cannot identify firmware or prove an erase was interrupted.
 
 The JSONL file records the reference hash, UTC times, raw traces and derived edges. Replay recomputes acceptance and checks completeness. Logs are unsigned. Independently verify the target with SWD before and after the sequence. For a controlled negative check, use a validated test fixture with the relay output disconnected from the supply path and the target continuously powered. Expect a failed low-rail observation and no second cycle. Do not perform rewiring under power.
+
+## Final readback report
+
+Use an ST-Link-only connection and the exact signed reference for each readback. Keep the capture directories separate. Power down and isolate the fixture before changing supply paths. Between captures, run the observed cycle command above with the validated fixture. A change to ST-Link power introduces a fresh boot.
+
+```powershell
+python tools/check_promotion.py v10.signed --output .build/before
+# After the observed run and restoring the ST-Link-only setup
+python tools/check_promotion.py v10.signed --output .build/after
+```
+
+Use the two timestamped directories printed by the readback commands, along with the log printed by observe_cycles.py. The following command works offline.
+
+```powershell
+python tools/audit_cycles.py v10.signed path/to/events.jsonl path/to/before-capture path/to/after-capture report.json
+```
+
+The report records the expected package digest, log digest, selected flash-region digests and per-cycle observations. It rejects failure logs, mismatched references and the same file reused for both captures. Keep the originals for review. File comparisons cannot detect an operator deliberately copying a capture or establish the chronological order of acquisition.

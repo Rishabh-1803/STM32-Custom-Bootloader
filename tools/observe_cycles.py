@@ -13,6 +13,8 @@ from verify_recovery import PUBLIC_HEADER, load_key, verify_package
 
 def analyze(frame, cycle):
     tag = "TRACE" if cycle else "BASE"
+    if not isinstance(frame, str):
+        raise ValueError("Expected a serial frame")
     fields = frame.split(" ")
     if len(fields) != 3 or fields[0] != tag:
         raise ValueError(f"Missing {tag} frame or controller error")
@@ -65,8 +67,10 @@ def replay(rows, expected):
     rows = iter(rows)
     def take(event, **fields):
         row = next(rows, None)
-        if not isinstance(row, dict) or any(row.get(k) != v for k, v in
-                                             dict(event=event, **fields).items()):
+        expected_fields = dict(event=event, **fields)
+        if not isinstance(row, dict) or any(
+                type(row.get(k)) is not type(v) or row[k] != v
+                for k, v in expected_fields.items()):
             raise ValueError(f"Expected {event} {fields}")
         return row
 
@@ -77,7 +81,10 @@ def replay(rows, expected):
         for stage in ("baseline", "cycle"):
             take("request", index=index, stage=stage)
             frame = take("samples", index=index, stage=stage)["frame"]
-            take("accepted", index=index, stage=stage, **analyze(frame, stage == "cycle"))
+            metrics = analyze(frame, stage == "cycle")
+            accepted = take("accepted", index=index, stage=stage, **metrics)
+            if any(type(t) is not int for t in accepted["edges_ms"]):
+                raise ValueError("Invalid edge time")
     take("finished")
     if list(rows):
         raise ValueError("Unexpected trailing records")
