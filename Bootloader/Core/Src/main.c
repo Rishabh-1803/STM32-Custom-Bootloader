@@ -93,7 +93,7 @@ static int SaveCandidate(const uint8_t *image, uint32_t length, uint32_t crc)
 {
   const uint32_t base = 0x08060000U;
   const uint32_t payload = base + 16U;
-  if (!signed_image_valid(image, length, bench_public_key) || !candidate_can_be_replaced() || HAL_FLASH_Unlock() != HAL_OK)
+  if (!signed_image_valid(image, length, bench_public_key) || !candidate_can_be_replaced(image) || HAL_FLASH_Unlock() != HAL_OK)
     return 0;
   FLASH_EraseInitTypeDef erase = {0};
   erase.TypeErase = FLASH_TYPEERASE_SECTORS;

@@ -5,8 +5,9 @@
 #include <string.h>
 
 #ifdef F411_VERSION_FLOOR
-/* No default hardware backend. Both calls must fail closed on storage errors. */
+/* No default hardware backend. All calls must fail closed on storage errors. */
 extern int floor_read(uint32_t *value);
+extern int floor_has_capacity(uint32_t expected);
 extern int floor_advance(uint32_t expected, uint32_t next);
 
 static int commit_floor(uint32_t previous, uint32_t next)
@@ -100,6 +101,10 @@ static int select_application(void)
     if (backup && version <= WORD(BACKUP + 24U))
         return install(BACKUP);
 #ifdef F411_VERSION_FLOOR
+    /* Never start a newer trial or erase an established backup if the
+     * protected store has no slot left for a successful confirmation. */
+    if (version > floor && !floor_has_capacity(floor))
+        return backup && install(BACKUP);
     if (version == floor ||
         (WORD(TRIAL_FLAG) == TRIED && WORD(HEALTH_FLAG) == HEALTHY)) {
         /* After a reset between the copy and the counter commit, reuse the
@@ -141,20 +146,32 @@ static int select_application(void)
     return 1;
 }
 
-int candidate_can_be_replaced(void)
+int candidate_can_be_replaced(const uint8_t *verified_image)
 {
     /* During interrupted promotion sector 7 may hold the only confirmed copy. */
 #ifdef F411_VERSION_FLOOR
     uint32_t floor;
     if (!floor_read(&floor) || !floor)
         return 0;
+    uint32_t version;
+    memcpy(&version, verified_image + 8, sizeof version); /* little-endian F411 */
+    if (version < floor)
+        return 0;
     if (valid(BACKUP) && WORD(BACKUP + 24U) == floor)
+        return version > floor && floor_has_capacity(floor);
+    /* Without the committed backup, accept only its exact recovery version.
+     * Never overwrite the only copy or an unfinished, recoverable promotion. */
+    if (version != floor)
+        return 0;
+    if (!valid(CANDIDATE))
         return 1;
-    /* Preserve the sole recovery image, including a pending commit. */
-    return !(valid(CANDIDATE) && (WORD(CANDIDATE + 24U) == floor ||
-             (WORD(CANDIDATE + 24U) > floor && WORD(TRIAL_FLAG) == TRIED &&
-              WORD(HEALTH_FLAG) == HEALTHY)));
+    uint32_t saved = WORD(CANDIDATE + 24U);
+    if (saved == floor)
+        return 0;
+    return !(saved > floor && WORD(TRIAL_FLAG) == TRIED &&
+             WORD(HEALTH_FLAG) == HEALTHY && floor_has_capacity(floor));
 #else
+    (void)verified_image;
     return valid(BACKUP) || !(valid(CANDIDATE) && WORD(HEALTH_FLAG) == HEALTHY);
 #endif
 }
