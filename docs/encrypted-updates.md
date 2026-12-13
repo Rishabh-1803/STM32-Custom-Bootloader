@@ -1,6 +1,6 @@
 # Encrypted transport on the development board
 
-Issue #11 is open until the physical tests below pass. The ordinary build and existing prereleases accept the original signed format. The optional encrypted-only build accepts F4E1 for **new saves**. Both profiles boot the same signed records already on the board. A RAM-only transfer reports the wire CRC and cannot demonstrate decryption.
+The STM32F411 USB bench passed the physical checks for issue #11. The ordinary build and existing prereleases accept the original signed format. The optional encrypted-only build accepts F4E1 for **new saves**. Both profiles boot the same signed records already on the board. A RAM-only transfer reports the wire CRC and cannot demonstrate decryption.
 
 ## STM32F411 USB bench results
 
@@ -15,7 +15,13 @@ The private build from c80f19a occupied 35,572 bytes. ST-Link readback matched t
 | Ordinary signed v8 | 6564 | 7CF5AC1D | FAILED |
 | Correct encrypted v8 | 6672 | F9EAF27C | SAVED |
 
-A full 524,288-byte readback after the five rejections matched the pre-test image byte for byte. After the valid save and reset, both stored records matched the original signed v8 package. The active application matched its 6,484-byte payload and both trial and health markers were set. v7 and v8 used identical application bytes, so the version evidence comes from the signed records. A trial with a different payload that never confirms remains to be checked.
+A full 524,288-byte readback after the five rejections matched the pre-test image byte for byte. After the valid save and reset, both stored records matched the original signed v8 package. The active application matched its 6,484-byte payload and both trial and health markers were set. v7 and v8 used identical application bytes, so the version evidence comes from the signed records.
+
+### Recovery and subsequent update
+
+Starting from the verified v8 capture, the loader saved encrypted v9 (198 wire bytes, CRC32 22C377CD). This signed 10-byte watchdog fixture loops without marking health. The operator observed repeated blinking return before disconnecting USB. After switching to ST-Link, the readback showed the v8 application and signed v8 backup with the v9 candidate tried and unconfirmed.
+
+The next encrypted update, v10 (6,672 wire bytes, CRC32 0FE11F43), returned SAVED. Blinking resumed under USB power. The final SWD capture matched the expected signed v10 package in both records, its payload in the active slot and the trial and health markers. The loader remained unchanged. These observations cover recovery across the test sequence. Switching power for readback adds a boot, so the capture alone cannot establish reset timing or cause.
 
 ## Boundaries
 

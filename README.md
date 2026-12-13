@@ -2,7 +2,7 @@
 
 ## Final scope
 
-The [completion checklist and release instructions](docs/final-scope.md) cover the four remaining items. These are encrypted firmware packages, automated hardware-in-the-loop testing, production key management and protected anti-rollback storage. All four are open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
+The [completion checklist and release instructions](docs/final-scope.md) track the four agreed items. Encrypted USB packages passed the STM32F411 bench tests. Automated hardware-in-the-loop testing, production key management and protected anti-rollback storage remain open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
 
 Hold PA0 KEY through reset for USB CDC or USART2 update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo and signed YMODEM updates at 115200 8N1. The loader arms the independent watchdog before the first trial handoff. A hung trial resets automatically and restores the confirmed image. App_Blink confirms after its GPIO and timing check, then resets for promotion.
 
@@ -37,9 +37,9 @@ The header labels describe the ESP32 processor. The CH343 transmits on the line 
 
 See the [student project checkpoint](docs/bench-checkpoint.md) for repeatable RAM transfers, JSONL reports, read-only promotion checks, the optional ESP32-S3 relay fixture and encrypted development key copies. Physical timing qualification remains open.
 
-## Encrypted transport preview
+## Encrypted USB transport
 
-The [private F4E1 bench profile](docs/encrypted-updates.md) wraps a signed update in authenticated encryption and limits the application to 16,196 bytes. The normal build and existing release binaries keep their original format. USB installation and five rejection cases passed on an STM32F411. An unconfirmed encrypted trial still needs a recovery check. Do not share the private loader because it embeds the transport key.
+The [private F4E1 bench profile](docs/encrypted-updates.md) wraps a signed update in authenticated encryption and limits the application to 16,196 bytes. The normal build and existing release binaries keep their original format. USB installation and five rejection cases passed on an STM32F411. An unconfirmed v9 trial rolled back to v8 and a subsequent v10 update passed. Do not share the private loader because it embeds the transport key.
 
 ## Desktop updater
 

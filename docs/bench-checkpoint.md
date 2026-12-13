@@ -2,7 +2,7 @@
 
 ## Final scope
 
-The [completion checklist and release instructions](final-scope.md) cover the four remaining items. These are encrypted firmware packages, automated hardware-in-the-loop testing, production key management and protected anti-rollback storage. All four are open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
+The [completion checklist and release instructions](final-scope.md) track the four agreed items. Encrypted USB packages passed the STM32F411 bench tests. Automated hardware-in-the-loop testing, production key management and protected anti-rollback storage remain open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
 
 This milestone preserves the Blackpill v7 bench firmware, the 16 KiB signed package format and the existing public key. The new tools are optional. No provisioning, flashing or key conversion happens on checkout.
 
