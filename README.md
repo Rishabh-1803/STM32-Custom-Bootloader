@@ -39,7 +39,7 @@ See the [student project checkpoint](docs/bench-checkpoint.md) for repeatable RA
 
 ## Encrypted transport preview
 
-The [private F4E1 bench profile](docs/encrypted-updates.md) wraps a signed update in authenticated encryption and limits the application to 16,196 bytes. The normal build and existing release binaries keep their original format. Physical encrypted installation and rejection checks remain open. Do not share the private loader because it embeds the transport key.
+The [private F4E1 bench profile](docs/encrypted-updates.md) wraps a signed update in authenticated encryption and limits the application to 16,196 bytes. The normal build and existing release binaries keep their original format. USB installation and five rejection cases passed on an STM32F411. An unconfirmed encrypted trial still needs a recovery check. Do not share the private loader because it embeds the transport key.
 
 ## Desktop updater
 

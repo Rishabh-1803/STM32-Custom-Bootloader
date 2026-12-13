@@ -2,6 +2,21 @@
 
 Issue #11 is open until the physical tests below pass. The ordinary build and existing prereleases accept the original signed format. The optional encrypted-only build accepts F4E1 for **new saves**. Both profiles boot the same signed records already on the board. A RAM-only transfer reports the wire CRC and cannot demonstrate decryption.
 
+## STM32F411 USB bench results
+
+The private build from c80f19a occupied 35,572 bytes. ST-Link readback matched the loader and the other 448 KiB remained unchanged. The v7 application continued blinking. Ten consecutive v7 USB RAM transfers returned CRC32 36B2C2DA. The desktop updater also transferred v7 and encrypted v8 to RAM.
+
+| USB save request | Bytes | Wire CRC32 | Device reply |
+| --- | ---: | --- | --- |
+| Signed envelope made with a different transport key | 6672 | A1B7BEBA | FAILED |
+| Modified ciphertext | 6672 | E8265B73 | FAILED |
+| Modified outer signature | 6672 | 8EEDC2EA | FAILED |
+| Last byte removed | 6671 | 5C4763B2 | FAILED |
+| Ordinary signed v8 | 6564 | 7CF5AC1D | FAILED |
+| Correct encrypted v8 | 6672 | F9EAF27C | SAVED |
+
+A full 524,288-byte readback after the five rejections matched the pre-test image byte for byte. After the valid save and reset, both stored records matched the original signed v8 package. The active application matched its 6,484-byte payload and both trial and health markers were set. v7 and v8 used identical application bytes, so the version evidence comes from the signed records. A trial with a different payload that never confirms remains to be checked.
+
 ## Boundaries
 
 - The outer Ed25519 signature lets the desktop updater verify the sender and metadata without knowing the transport key. The computer that creates the encrypted package still has access to the plaintext.
