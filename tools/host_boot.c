@@ -39,6 +39,27 @@ static void checkpoint(void)
         longjmp(reset, 1);
 }
 
+#ifdef F411_VERSION_FLOOR
+static uint32_t counter;
+static int read_error, write_error;
+int floor_read(uint32_t *value)
+{
+    *value = counter;
+    return !read_error;
+}
+int floor_advance(uint32_t expected, uint32_t next)
+{
+    assert(expected == counter && next > counter);
+    assert(WORD(TRIAL_FLAG) == TRIED && WORD(HEALTH_FLAG) == HEALTHY);
+    assert(valid(BACKUP) && active_matches(BACKUP));
+    if (write_error)
+        return write_error == 2; /* Simulate false success. */
+    counter = next;
+    checkpoint();
+    return 1;
+}
+#endif
+
 static int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef *erase, uint32_t *error)
 {
     (void)error;
@@ -70,6 +91,9 @@ enum phase { TRIAL, RESTORE, PROMOTE };
 
 static void prepare(enum phase phase)
 {
+#ifdef F411_VERSION_FLOOR
+    counter = 1;
+#endif
     memset((void *)ACTIVE, 0xff, 0x70000);
     memcpy((void *)BACKUP, old_record, RECORD);
     memcpy((void *)CANDIDATE, new_record, RECORD);
@@ -98,7 +122,13 @@ static void sweep(enum phase phase)
     prepare(phase);
     assert(boot(0) == 1);
     unsigned count = operations;
-    assert(count == (phase == PROMOTE ? 1 + (RECORD + 3)/4 :
+#ifdef F411_VERSION_FLOOR
+    assert(counter == (phase == PROMOTE ? 2U : 1U));
+    unsigned extra = phase == PROMOTE;
+#else
+    unsigned extra = 0;
+#endif
+    assert(count == extra + (phase == PROMOTE ? 1 + (RECORD + 3)/4 :
                      1 + (PAYLOAD + 3)/4 + (phase == TRIAL)));
     assert((watchdog.KR == 0xAAAA) == (phase == TRIAL));
     assert(active_matches(phase == RESTORE ? BACKUP : CANDIDATE));
@@ -114,6 +144,9 @@ static void sweep(enum phase phase)
         assert(!memcmp((void *)ACTIVE, expected + 32, PAYLOAD));
         assert(!memcmp((void *)BACKUP, expected, RECORD));
         assert(boot(0) == 1 && operations == 0);
+#ifdef F411_VERSION_FLOOR
+        assert(counter == (phase == PROMOTE ? 2U : 1U));
+#endif
     }
     printf("%u checkpoints passed\n", count);
 }
@@ -133,6 +166,36 @@ int main(int argc, char **argv)
                        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 #endif
     assert(flash == (void *)ACTIVE);
+#ifdef F411_VERSION_FLOOR
+    prepare(PROMOTE);
+    read_error = 1;
+    assert(!boot(0) && !operations && !candidate_can_be_replaced());
+    read_error = 0;
+    counter = 0;
+    assert(!boot(0) && !operations && !candidate_can_be_replaced());
+    for (write_error = 1; write_error <= 2; ++write_error) {
+        prepare(PROMOTE);
+        assert(!boot(0) && counter == 1 && !candidate_can_be_replaced());
+    }
+    write_error = 0;
+    assert(boot(0) && counter == 2 && operations == 1);
+    /* Simulate restoring both writable records and active to v1. */
+    memcpy((void *)BACKUP, old_record, RECORD);
+    memcpy((void *)CANDIDATE, old_record, RECORD);
+    memcpy((void *)ACTIVE, old_record + 32, PAYLOAD);
+    assert(!boot(0) && !operations && counter == 2);
+    memset((void *)BACKUP, 0xff, RECORD);
+    assert(!boot(0) && !operations);
+    memcpy((void *)CANDIDATE, new_record, RECORD);
+    memset((void *)TRIAL_FLAG, 0xff, 8);
+    assert(!candidate_can_be_replaced());
+    assert(boot(0) && counter == 2 && active_matches(BACKUP));
+    assert(WORD(BACKUP+24) == 2);
+    prepare(TRIAL);
+    memset((void *)BACKUP, 0xff, RECORD);
+    memcpy((void *)ACTIVE, new_record + 32, PAYLOAD);
+    assert(!boot(0) && counter == 1 && !operations);
+#endif
     sweep(TRIAL);
     sweep(RESTORE);
     sweep(PROMOTE);

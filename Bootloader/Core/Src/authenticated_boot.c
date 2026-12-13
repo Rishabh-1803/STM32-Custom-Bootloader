@@ -4,6 +4,18 @@
 #include "bench_public_key.h"
 #include <string.h>
 
+#ifdef F411_VERSION_FLOOR
+/* No default hardware backend. Both calls must fail closed on storage errors. */
+extern int floor_read(uint32_t *value);
+extern int floor_advance(uint32_t expected, uint32_t next);
+
+static int commit_floor(uint32_t previous, uint32_t next)
+{
+    uint32_t actual;
+    return floor_advance(previous, next) && floor_read(&actual) && actual == next;
+}
+#endif
+
 #define ACTIVE 0x08010000U
 #define BACKUP 0x08040000U
 #define CANDIDATE 0x08060000U
@@ -73,11 +85,34 @@ static int select_application(void)
 {
     int candidate = valid(CANDIDATE);
     int backup = valid(BACKUP);
+#ifdef F411_VERSION_FLOOR
+    uint32_t floor;
+    if (!floor_read(&floor) || !floor)
+        return 0;
+    /* Protected profiles are provisioned with a known confirmed version.
+     * A writable slot alone cannot establish a new trusted baseline. */
+    backup = backup && WORD(BACKUP + 24U) == floor;
+    candidate = candidate && WORD(CANDIDATE + 24U) >= floor;
+#endif
     if (!candidate)
         return backup && install(BACKUP);
     uint32_t version = WORD(CANDIDATE + 24U);
     if (backup && version <= WORD(BACKUP + 24U))
         return install(BACKUP);
+#ifdef F411_VERSION_FLOOR
+    if (version == floor ||
+        (WORD(TRIAL_FLAG) == TRIED && WORD(HEALTH_FLAG) == HEALTHY)) {
+        /* After a reset between the copy and the counter commit, reuse the
+         * verified record without another sector erase. */
+        uint32_t count = WORD(CANDIDATE + 4U) + 16U;
+        if (memcmp((const void *)BACKUP, (const void *)CANDIDATE, count) &&
+            !copy_sector(FLASH_SECTOR_6, BACKUP, CANDIDATE, count, 1))
+            return 0;
+        if (!valid(BACKUP) || !install(BACKUP))
+            return 0;
+        return version == floor || commit_floor(floor, version);
+    }
+#else
     /* First provisioning adopts only a signed copy of the running baseline. */
     if ((!backup && active_matches(CANDIDATE) && WORD(TRIAL_FLAG)==UINT32_MAX) ||
         (WORD(TRIAL_FLAG)==TRIED && WORD(HEALTH_FLAG)==HEALTHY)) {
@@ -86,6 +121,7 @@ static int select_application(void)
             return 0;
         return install(BACKUP);
     }
+#endif
     if (!backup)
         return 0;
     if (WORD(TRIAL_FLAG) != UINT32_MAX || WORD(HEALTH_FLAG) != UINT32_MAX)
@@ -108,7 +144,19 @@ static int select_application(void)
 int candidate_can_be_replaced(void)
 {
     /* During interrupted promotion sector 7 may hold the only confirmed copy. */
+#ifdef F411_VERSION_FLOOR
+    uint32_t floor;
+    if (!floor_read(&floor) || !floor)
+        return 0;
+    if (valid(BACKUP) && WORD(BACKUP + 24U) == floor)
+        return 1;
+    /* Preserve the sole recovery image, including a pending commit. */
+    return !(valid(CANDIDATE) && (WORD(CANDIDATE + 24U) == floor ||
+             (WORD(CANDIDATE + 24U) > floor && WORD(TRIAL_FLAG) == TRIED &&
+              WORD(HEALTH_FLAG) == HEALTHY)));
+#else
     return valid(BACKUP) || !(valid(CANDIDATE) && WORD(HEALTH_FLAG) == HEALTHY);
+#endif
 }
 
 int authenticated_boot_ready(void)

@@ -13,6 +13,12 @@ from test_verify_recovery import record
 
 class BootTests(unittest.TestCase):
     def test_restart_after_each_flash_operation(self):
+        self.exercise([])
+
+    def test_protected_floor_model(self):
+        self.exercise(["-DF411_VERSION_FLOOR"])
+
+    def exercise(self, flags):
         tools = Path(__file__).resolve().parent
         core = tools.parent / "Bootloader/Core"
         with tempfile.TemporaryDirectory() as folder:
@@ -31,7 +37,7 @@ class BootTests(unittest.TestCase):
             exe = root / "boot.exe"
             sources = ["signed_image.c", "monocypher.c", "monocypher-ed25519.c"]
             subprocess.run([
-                "gcc", "-std=c11", "-O2", "-Wno-int-to-pointer-cast",
+                "gcc", *flags, "-std=c11", "-O2", "-Wno-int-to-pointer-cast",
                 "-I", root, "-I", core / "Inc", "-I", core / "Src",
                 tools / "host_boot.c", *(core / "Src" / src for src in sources),
                 "-o", exe], check=True, timeout=90)
