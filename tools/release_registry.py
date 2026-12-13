@@ -1,0 +1,153 @@
+"""Serialize signed F411 releases on one offline station with external checkpoints."""
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sqlite3
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from release_station import assemble, digest, policy_keys
+from verify_recovery import PUBLIC_HEADER, load_key
+
+DOMAIN = b"F411-POLICY-v1\0"
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def unique(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return data
+
+
+def read_json(path):
+    return json.loads(path.read_bytes(), object_pairs_hook=unique)
+
+
+def validate(policy, root):
+    if set(policy) != {"signer", "approver", "retired", "last_approved"}:
+        raise ValueError("Unexpected policy fields")
+    if type(policy["last_approved"]) is not int or not 0 <= policy["last_approved"] < 2**32:
+        raise ValueError("Invalid version floor")
+    retired = policy["retired"]
+    if not isinstance(retired, list) or len(set(retired)) != len(retired):
+        raise ValueError("Invalid retirement list")
+    for value in [policy["signer"], policy["approver"], *retired]:
+        if len(value) != 64 or bytes.fromhex(value).hex() != value or value == root.hex():
+            raise ValueError("Expected distinct canonical keys and a separate policy root")
+    if load_key(PUBLIC_HEADER).public_bytes_raw() == root:
+        raise ValueError("Development policy root forbidden")
+    policy_keys(policy)
+
+
+def statement(root, previous, policy):
+    validate(policy, root)
+    Ed25519PublicKey.from_public_bytes(root)
+    if len(previous) != 64 or len(bytes.fromhex(previous)) != 32:
+        raise ValueError("Invalid previous checkpoint")
+    return DOMAIN + root + bytes.fromhex(previous) + canonical(policy)
+
+
+def apply(root, previous, policy, event):
+    if event["kind"] == "policy":
+        updated = event["policy"]
+        msg = statement(root, previous, updated)
+        Ed25519PublicKey.from_public_bytes(root).verify(bytes.fromhex(event["signature"]), msg)
+        if policy is not None:
+            if policy["last_approved"] != updated["last_approved"]:
+                raise ValueError("Rotation cannot change the version")
+            retired = set(policy["retired"])
+            retired.update(policy[k] for k in ("signer", "approver") if policy[k] != updated[k])
+            if not retired.issubset(updated["retired"]):
+                raise ValueError("Removed keys must remain retired")
+        return updated
+    if event["kind"] != "release" or policy is None:
+        raise ValueError("Missing trusted policy")
+    data = bytes.fromhex(event["signed"])
+    approval = bytes.fromhex(event["audit"]["approval_hex"])
+    _, audit = assemble(data[:-64], policy, approval, data[-64:])
+    if canonical(audit) != canonical(event["audit"]):
+        raise ValueError("Release audit mismatch")
+    return dict(policy, last_approved=audit["version"])
+
+
+def transact(db, root, expected, event=None):
+    # Use mode=rw for existing histories. A missing database must never reset the floor.
+    empty = "0"*64
+    if expected == empty and event and event["kind"] == "policy":
+        apply(root, empty, None, event)
+        db.touch(exist_ok=False, mode=0o600)
+        initial = True
+    else:
+        initial = False
+    with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=rw", uri=True)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if initial:
+            conn.execute("CREATE TABLE events (seq INTEGER PRIMARY KEY, body TEXT NOT NULL)")
+        head, policy, last = empty, None, 0
+        for seq, body in conn.execute("SELECT seq, body FROM events ORDER BY seq"):
+            row = json.loads(body, object_pairs_hook=unique)
+            if seq != last+1 or row["previous"] != head or row["seq"] != seq:
+                raise ValueError("Broken audit chain")
+            policy = apply(root, head, policy, row["event"])
+            head = digest(canonical(row))
+            last = seq
+        if head != expected or (not initial and policy is None):
+            raise ValueError("Checkpoint mismatch. Stop and check the independent archive.")
+        if event:
+            policy = apply(root, head, policy, event)
+            row = dict(previous=head, event=event, seq=last+1,
+                       utc=datetime.now(timezone.utc).isoformat())
+            conn.execute("INSERT INTO events VALUES (?,?)", (row["seq"], canonical(row).decode()))
+            head = digest(canonical(row))
+        conn.commit()
+        return head, policy
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("registry", type=Path)
+    cli.add_argument("root", type=Path, help="Pinned raw 32-byte Ed25519 public key")
+    cli.add_argument("checkpoint", help="Last independently archived digest, or genesis")
+    sub = cli.add_subparsers(dest="mode", required=True)
+    for mode in ("statement", "policy"):
+        cmd = sub.add_parser(mode)
+        cmd.add_argument("policy", type=Path)
+        cmd.add_argument("file", type=Path, help="Statement output or detached signature input")
+    sub.add_parser("accept").add_argument("release", type=Path)
+    sub.add_parser("audit").add_argument("--export", type=Path)
+    args = cli.parse_args()
+    try:
+        root = args.root.read_bytes()
+        head = "0"*64 if args.checkpoint == "genesis" else args.checkpoint
+        event = None
+        if args.mode == "statement":
+            msg = statement(root, head, read_json(args.policy))
+            with args.file.open("xb") as f:
+                f.write(msg)
+            print("Review policy statement SHA-256", digest(msg))
+            return
+        if args.mode == "policy":
+            event = dict(kind="policy", policy=read_json(args.policy),
+                         signature=args.file.read_bytes().hex())
+        if args.mode == "accept":
+            event = dict(kind="release", signed=(args.release/"release.signed").read_bytes().hex(),
+                         audit=read_json(args.release/"audit.json"))
+        head, current = transact(args.registry, root, head, event)
+        print("Checkpoint", head)
+        print("Last approved version", current["last_approved"])
+        if args.mode == "audit" and args.export:
+            with args.export.open("xb") as f:
+                f.write(canonical(current))
+    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, InvalidSignature) as exc:
+        cli.exit(1, f"Stopped: {exc or 'invalid signature'}\n")
+
+
+if __name__ == "__main__":
+    main()
