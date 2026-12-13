@@ -13,3 +13,22 @@ From this directory in an activated ESP-IDF 5.5.4 environment run `idf.py set-ta
 For METER, leave the target disconnected and all three switch contacts isolated from external circuits. Use the external NPN driver described in the [bench procedure](../../docs/bench-checkpoint.md). Check each pair before, during and after assertion. The resting closed pair must open and one other pair must close. Their shared terminal is common. Stop if the original state fails to return.
 
 The initial unloaded cycle completed in 12.00 seconds on the host. That observation covers the serial handshake and sequence only. The meter extension and physical switching still require bench verification. See [issue #6](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6).
+
+## Observed cold cycles
+
+This extension is host-tested. The ESP-IDF build, input wiring, rail levels and relay timing still need validation on the physical fixture. The simple CYCLE request remains command-only.
+
+The input channels are GPIO5 for a conditioned 3.3 V power indication and GPIO6 for the PC13 blink signal. They are digital inputs with internal pulls disabled during observation. Validate each channel independently, including its unpowered state and the startup state of the resident ESP firmware. Prevent backfeeding. Never apply 5 V to a GPIO. Only use an isolated low-voltage bench setup with one switched target supply. Leave sensing disconnected during contact tests.
+
+After separately validating the fixture, use the exact signed application reference. From the repository root run the following with an already running RAM controller. A port reset loses the RAM controller and requires a reload.
+
+```powershell
+python tools/observe_cycles.py v10.signed --port COM7 --armed --count 1
+python tools/observe_cycles.py v10.signed --replay path/to/events.jsonl
+```
+
+Each cycle starts with ID and BASE? (four seconds, 200 samples). An unstable rail or missing heartbeat stops the run before any cut. TRACE 2000 captures 600 samples across a nominal two-second cut and ten-second recovery. The controller releases the relay independently of the host. Bit 1 represents power and bit 0 represents PC13 in each ASCII digit. A CRC16-XMODEM covers the digits. Timing errors, missing data and failed checks stop further commands.
+
+The host requires a continuously low rail from 0.5 s through the last sample before release, a continuously high rail from 0.5 s after release and at least five blink transitions in the last seven seconds with 0.8 to 1.2 s spacing. These are bench acceptance windows. A digital low does not measure residual voltage. The LED pattern cannot identify firmware or prove an erase was interrupted.
+
+The JSONL file records the reference hash, UTC times, raw traces and derived edges. Replay recomputes acceptance and checks completeness. Logs are unsigned. Independently verify the target with SWD before and after the sequence. For a controlled negative check, use a validated test fixture with the relay output disconnected from the supply path and the target continuously powered. Expect a failed low-rail observation and no second cycle. Do not perform rewiring under power.

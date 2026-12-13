@@ -1,5 +1,6 @@
 #include <string.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
@@ -11,6 +12,65 @@
 
 static void reply(const char *s) {
     uart_write_bytes(PORT, s, strlen(s));
+}
+
+/* A frame holds 20 ms samples. Bit 1 is the target rail, bit 0 is PC13.
+ * Never wait for the host while the relay is energized. */
+#define RAIL GPIO_NUM_5
+#define BLINK GPIO_NUM_6
+#define STEP pdMS_TO_TICKS(20)
+static char samples[600];
+
+static bool capture(unsigned count, bool cycle) {
+    TickType_t start = xTaskGetTickCount(), wake = start;
+    bool timely = true;
+    for (unsigned i = 0; i < count; ++i) {
+        if (cycle && i == 100)
+            ESP_ERROR_CHECK(gpio_set_level(DRIVE, 0));
+        if ((TickType_t)(xTaskGetTickCount() - start) != i * STEP)
+            timely = false;
+        samples[i] = '0' + 2 * gpio_get_level(RAIL) + gpio_get_level(BLINK);
+        vTaskDelayUntil(&wake, STEP);
+    }
+    return timely;
+}
+
+static void observe(bool cycle) {
+    const gpio_config_t inputs = {
+        .pin_bit_mask = (1ULL << RAIL) | (1ULL << BLINK),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&inputs));
+    unsigned count = cycle ? 600 : 200;
+    if (cycle && !gpio_get_level(RAIL)) {
+        reply("RAIL LOW\n");
+        return;
+    }
+    if (cycle)
+        ESP_ERROR_CHECK(gpio_set_level(DRIVE, 1));
+    bool ok = capture(count, cycle);
+    ESP_ERROR_CHECK(gpio_set_level(DRIVE, 0));
+    ESP_ERROR_CHECK(uart_flush_input(PORT));
+    if (!ok) {
+        reply("TIMING ERROR\n");
+        return;
+    }
+    uint16_t crc = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        crc ^= (uint16_t)samples[i] << 8;
+        for (unsigned j = 0; j < 8; ++j)
+            crc = (crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0);
+    }
+    const char hex[] = "0123456789ABCDEF";
+    char suffix[] = " 0000\n";
+    for (unsigned i = 0; i < 4; ++i)
+        suffix[i + 1] = hex[(crc >> (12 - i * 4)) & 15];
+    reply(cycle ? "TRACE " : "BASE ");
+    uart_write_bytes(PORT, samples, count);
+    reply(suffix);
 }
 
 void app_main(void) {
@@ -32,6 +92,10 @@ void app_main(void) {
         line[used] = 0;
         if (!bad && !strcmp(line, "ID?")) {
             reply("F411-RELAY-1\n");
+        } else if (!bad && !strcmp(line, "BASE?")) {
+            observe(false);
+        } else if (!bad && !strcmp(line, "TRACE 2000")) {
+            observe(true);
         } else if (!bad && (!strcmp(line, "CYCLE 2000") || !strcmp(line, "METER 15000"))) {
             bool meter = line[0] == 'M';
             reply(meter ? "METER START\n" : "CUT REQUESTED\n");
