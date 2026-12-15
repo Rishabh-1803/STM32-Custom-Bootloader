@@ -54,7 +54,8 @@ def build(name, out, prefix, key_dir=None, *, anchor_dir=None):
         *("-I" + d for d in includes),
         *(["-DF411_ENCRYPTED_ONLY", "-I" + str(key_dir)] if key_dir else []),
     ]
-    if name == "Bootloader":
+    # The release workflow also uses this builder with tags predating the journal.
+    if name == "Bootloader" and (project / "Core/Src/version_floor.c").is_file():
         # Compile the opt-in journal and caller for Cortex-M4. No storage driver
         # exists on the Blackpill, so keep these objects out of both images.
         with tempfile.TemporaryDirectory() as tmp:
