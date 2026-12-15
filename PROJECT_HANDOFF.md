@@ -6,6 +6,8 @@ The [single-board scope](docs/final-scope.md) is complete. Encrypted USB updates
 
 Run `python -B -m unittest discover -s tools` for software verification. Existing releases are development prereleases. Keep a working v10 installation in place.
 
+The final addition is the [offline signing station](docs/offline-station.md). Its portable rehearsal uses encrypted disposable identities. A separate network-disabled container run passed. All 80 local tests passed. No permanent credentials were created for the operator and no hardware changes are pending.
+
 The dated notes below are historical. Use the checklist above for current scope, boot addresses and status.
 
 Snapshot reviewed 2026-11-18 at local main ad9c99b. Start a new session by reading this note, README.md, git status -sb, git diff and recent git log. Check current source and build outputs before relying on this snapshot. Update the note when the owner confirms a decision or hardware result.

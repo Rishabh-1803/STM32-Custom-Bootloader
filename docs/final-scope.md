@@ -6,12 +6,14 @@ The revised scope is complete as of 15 December 2026. The existing STM32F411 Bla
 | --- | --- | --- |
 | [Encrypted updates](encrypted-updates.md) | Five rejections with unchanged flash, v8 installation, v9 rollback and v10 promotion | Private USB development profile |
 | [Automated cold starts](relay-v10.md) | Six observed recoveries, one missing heartbeat detected, matching readbacks | No timing claim during active flash operations |
-| [Offline signing](release-station.md) | Independent approval, version reservation, recovery and retired-key rejection in the host C boot path | Production custody and physical signer replacement removed from scope in [#12](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/12) |
+| [Offline signing](offline-station.md) | Encrypted role keys, approval, transactional signing, rotation, retired-key rejection and audit recovery. The disconnected container rehearsal and host C tests passed. | Production custody and physical signer replacement removed from scope in [#12](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/12) |
 | [Version checks](version-floor.md) | Installed loader compares writable records. The separate journal simulation passed 49 restart checkpoints. | Protected device storage and permanent provisioning removed from scope in [#13](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/13) |
 
 ## Routine checks
 
 With the [host dependencies](bench-checkpoint.md) installed, run `python -B -m unittest discover -s tools`. The tests replay recorded signals and simulate faults without opening a board connection. GitHub Actions builds the firmware and desktop updater. The earlier bench instructions are retained for reference only.
+
+The final local suite passed 80 tests. Run `python -B tools/offline_station.py demo` for the standalone signing demonstration. It uses synthetic data, creates temporary credentials and leaves v10 unchanged. The [network-disabled rehearsal](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/runs/49502642000) used disposable credentials in a Linux container. Production key custody and device trust updates are outside the project.
 
 ## Optional recovery with STM32CubeProgrammer
 

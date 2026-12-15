@@ -6,6 +6,18 @@ The [single-board scope](docs/final-scope.md) is complete. Encrypted USB updates
 
 Run `python -B -m unittest discover -s tools` for software verification. Existing releases are development prereleases. Keep a working v10 installation in place.
 
+## Try the signing station
+
+With Python 3.10+ and cryptography 44+ installed, run the disposable rehearsal from the repository root.
+
+```powershell
+python -B tools/offline_station.py demo
+```
+
+The [offline signing station](docs/offline-station.md) verifies role approvals, signs a reserved request, rejects a retired signer and checks a restored audit history. The Windows demo uses temporary keys and synthetic data. The [isolated Linux run](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/actions/runs/49502642000) ran with networking disabled. No device, VM setup or permanent key is needed for the demo. Your installed version stays at v10.
+
+## Boot and update modes
+
 Hold PA0 KEY through reset for USB CDC or USART2 update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo and signed YMODEM updates at 115200 8N1. The loader arms the independent watchdog before the first trial handoff. A hung trial resets automatically and restores the confirmed image. App_Blink confirms after its GPIO and timing check, then resets for promotion.
 
 | Region | Start | Capacity |

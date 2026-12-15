@@ -1,5 +1,7 @@
 # Detached F411 release signing
 
+For the integrated [offline signing station and disposable demo](offline-station.md), start with the station guide. The commands below describe a separate workflow for external signers.
+
 This is an offline handoff for the ordinary signed format. The desktop updater, build runner and release_station.py receive no private signing keys. Tests use temporary Ed25519 keys. They demonstrate host policy rotation, not device revocation, key custody or a production deployment. The encrypted bench profile still uses separate development tooling.
 
 ## Operator setup
