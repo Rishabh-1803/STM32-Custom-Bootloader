@@ -50,12 +50,22 @@ class ExternalSignerTest(unittest.TestCase):
             run(station, "prepare", "11", "blink.bin", "request")
             run(station, "statement", "request", "active.json", "review")
             sign(reviewer, "review", "review.sig")
-            run(station, "authorize", "request", "active.json", "review.sig", "approved")
+            previous = head
+            head = run(*args, previous, "reserve", "request", "review.sig").split()[1]
+            with self.assertRaises(subprocess.CalledProcessError):
+                run(*args, previous, "export-request", "approved")
+            self.assertFalse((root/"approved").exists())
+            (root/"request").write_bytes(b"replaced on build host")
+            run(*args, head, "export-request", "approved")
+            with self.assertRaises(subprocess.CalledProcessError):
+                run(*args, head, "export-request", "approved")
             sign(signer, "approved", "firmware.sig")
             run(station, "assemble", "approved", "active.json", "review.sig",
                 "firmware.sig", "release")
             new = run(*args, head, "accept", "release").split()[1]
             self.assertNotEqual(head, new)
+            with self.assertRaises(subprocess.CalledProcessError):
+                run(*args, new, "export-request", "already-signed")
             self.assertIn("Last approved version 11", run(*args, new, "audit"))
             with self.assertRaises(subprocess.CalledProcessError):
                 run(*args, head, "accept", "release")

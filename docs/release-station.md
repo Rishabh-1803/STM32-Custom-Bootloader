@@ -21,13 +21,14 @@ Run each command from a reviewed checkout on the corresponding station. The exam
 
 1. Build host runs `python tools/release_station.py prepare 11 App_Blink.bin request.bin`. Record the source commit, toolchain and independently verified binary hash.
 2. Reviewer runs `python tools/release_station.py statement request.bin policy.json review.bin`. Check the displayed payload hash and version and the independently pinned signer fingerprint against the release record. Use the independent approver to sign the exact review.bin bytes with Ed25519, producing a raw 64-byte approval.sig.
-3. Isolated signer runs `python tools/release_station.py authorize request.bin policy.json approval.sig approved.bin`. Sign only the resulting approved.bin using the firmware key and raw Ed25519, producing firmware.sig. Ensure the signing interface cannot be called directly by request submitters. Keep the output directory private to prevent replacement between verification and signing.
-4. Run `python tools/release_station.py assemble approved.bin policy.json approval.sig firmware.sig release`. Both signatures must verify. Require a fresh output directory. Archive the request, trusted policy snapshot, release.signed and audit.json alongside operator identities, UTC time, review reference and signing service logs in an independently controlled append-only store.
-5. Accept the exact release folder in the registry below before distribution. Keep unaccepted signatures in quarantine. The registry serializes acceptance, but two copies of a signing station can still sign conflicting images. Enforce version reservation at the signing service and never reuse a version.
+3. The station operator reserves the exact request and approval in the registry below. Archive the new checkpoint independently. Export the reserved bytes from that checkpoint to approved.bin. Only one request may be pending at a time.
+4. The isolated signer checks the request digest against the current reservation and signs only approved.bin using raw Ed25519 to produce firmware.sig. Restrict access to the signing interface and to the station's output directory. The standalone authorize command checks a signature but cannot reserve a version.
+5. Run `python tools/release_station.py assemble approved.bin policy.json approval.sig firmware.sig release` with the reviewed policy snapshot. Both signatures must verify. Require a fresh output directory. Archive the request, trusted policy snapshot, release.signed and audit.json alongside operator identities, UTC time, review reference and signing service logs in an independently controlled append-only store.
+6. Accept the exact release folder through the same registry before distribution. Keep unaccepted signatures in quarantine.
 
 ## Offline registry
 
-Use a third Ed25519 identity for policy changes. Pin its 32-byte public key independently as admin.pub. Store that file, the registry, archives, signing inputs and outputs outside Git with restricted access. The registry includes readable signed firmware. Do not copy a production registry to a development PC or CI runner.
+Use a third Ed25519 identity for policy changes. Pin its 32-byte public key independently as admin.pub. Store that file, the registry, archives, signing inputs and outputs outside Git with restricted access. The registry contains readable firmware, including pending requests. Do not copy a production registry to a development PC or CI runner.
 
 Use lowercase hex in the policy. Start with a new database only during first provisioning. In these PowerShell examples the policy operator reviews the statement and supplies a raw 64-byte detached Ed25519 signature over the exact statement bytes. The admin key stays on the policy signing system.
 
@@ -37,13 +38,23 @@ python tools/release_registry.py station.db admin.pub genesis statement policy.j
 python tools/release_registry.py station.db admin.pub genesis policy policy.json init.sig
 ```
 
-Archive the printed checkpoint independently before proceeding. Set $head to that exact digest from the archive, never from a release submitter. Export a fresh policy for the signing procedure above. Place the registry in a trusted working directory, or use absolute paths.
+Archive the printed checkpoint independently before proceeding. Set $head to that exact digest from the archive, never from a release submitter. Export a fresh policy as policy.json before preparing the approval. Place the registry in a trusted working directory, or use absolute paths.
 
 ```powershell
-python tools/release_registry.py station.db admin.pub $head audit --export active.json
-# Use active.json as the station policy through assembly
-python tools/release_registry.py station.db admin.pub $head accept release
+python tools/release_registry.py station.db admin.pub $head audit --export policy.json
+# After review and approval
+python tools/release_registry.py station.db admin.pub $head reserve request.bin approval.sig
+# Set $reserved to the NEW checkpoint after independent archival
+python tools/release_registry.py station.db admin.pub $reserved export-request approved.bin
+# After detached signing and assembly
+python tools/release_registry.py station.db admin.pub $reserved accept release
 ```
+
+Reservation verifies the approval against the current policy and stores the exact bytes under a SQLite write lock. Replacing the original request file cannot change the export. A retry at the same checkpoint can only export the identical request to a fresh path. Acceptance requires a matching request and approval, and advances the approved version only after both signatures verify. Older histories remain readable. New acceptance requires a reservation.
+
+A signed policy change invalidates any pending request permanently. Retire all exported copies before changing policy. Review the highest reserved version reported by the audit and use a higher version for the next request, even after cancellation. A canceled reservation at the maximum version exhausts this numbering scheme.
+
+Use one authoritative registry. The check cannot prevent a separate signer, copied registry or previously exported file from being used outside this workflow. A deployed signing service must protect its key, restrict access and validate the current reservation at signing time.
 
 Each successful change prints a new checkpoint. The tool rechecks previous events, policy signatures, signed packages and approvals under one SQLite write lock. Compare the printed hash against the independent record during audits. Archive a consistent database backup after closing the station, separately from the checkpoint. Never continue from an ambiguous commit, missing checkpoint or failed export. Stop distribution and reconcile records with the independent archive. A local hash chain alone cannot detect restoration of both database and checkpoint.
 

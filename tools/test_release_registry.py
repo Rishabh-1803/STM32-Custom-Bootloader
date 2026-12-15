@@ -35,7 +35,16 @@ class RegistryTests(unittest.TestCase):
         return dict(kind="policy", policy=policy, signature=self.admin.sign(message).hex())
 
     def apply(self, event=None):
-        return reg.transact(self.db, self.root, self.head, event)
+        head, ledger = reg.transact(self.db, self.root, self.head, event)
+        return head, ledger.policy
+
+    @staticmethod
+    def reservation(release):
+        return dict(kind="reserve", request=release["signed"][:-128],
+                    approval=release["audit"]["approval_hex"])
+
+    def reserve(self, release):
+        self.head, _ = self.apply(self.reservation(release))
 
     def release(self, version=11, code=b"demo"):
         image = struct.pack("<II", 0x20020000, rs.TARGET+9) + code
@@ -45,13 +54,16 @@ class RegistryTests(unittest.TestCase):
         return dict(kind="release", signed=data.hex(), audit=audit)
 
     def test_concurrent_accept_has_one_winner(self):
-        def accept(code):
+        release = self.release()
+        self.reserve(release)
+
+        def accept(_):
             try:
-                return self.apply(self.release(11, code))
+                return self.apply(release)
             except ValueError as error:
                 self.assertIn("Checkpoint", str(error))
         with ThreadPoolExecutor(2) as pool:
-            results = list(pool.map(accept, [b"first", b"second"]))
+            results = list(pool.map(accept, range(2)))
         self.assertEqual(results.count(None), 1)
         self.head, _ = next(x for x in results if x)
         self.assertEqual(self.apply()[1]["last_approved"], 11)
@@ -70,7 +82,9 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaises(InvalidSignature):
             self.apply(stale)
         self.signer = next_key
-        self.head, _ = self.apply(self.release())
+        release = self.release()
+        self.reserve(release)
+        self.head, _ = self.apply(release)
         self.assertEqual(self.apply()[1]["retired"], rotated["retired"])
 
     def test_bad_audit_and_policy_do_not_commit(self):
@@ -88,7 +102,9 @@ class RegistryTests(unittest.TestCase):
         old = self.db.with_suffix(".old")
         good = self.db.with_suffix(".backup")
         shutil.copyfile(self.db, old)
-        self.head, _ = self.apply(self.release())
+        release = self.release()
+        self.reserve(release)
+        self.head, _ = self.apply(release)
         shutil.copyfile(self.db, good)
         shutil.copyfile(old, self.db)
         with self.assertRaises(ValueError):
@@ -101,6 +117,64 @@ class RegistryTests(unittest.TestCase):
         db.close()
         with self.assertRaises(ValueError):
             self.apply()
+
+    def test_competing_approved_images_reserve_one_before_signing(self):
+        submissions = [self.reservation(self.release(code=c)) for c in (b"first", b"other")]
+
+        def submit(event):
+            try:
+                return self.apply(event)[0]
+            except ValueError as exc:
+                self.assertIn("Checkpoint", str(exc))
+
+        with ThreadPoolExecutor(2) as pool:
+            heads = list(pool.map(submit, submissions))
+        self.assertEqual(heads.count(None), 1)
+        winner = 1 - heads.index(None)
+        self.head = heads[winner]
+        _, ledger = reg.transact(self.db, self.root, self.head)
+        self.assertEqual(ledger.pending.hex(), submissions[winner]["request"])
+        self.assertEqual(ledger.policy["last_approved"], 10)
+        with self.assertRaisesRegex(ValueError, "pending"):
+            self.apply(submissions[1-winner])
+
+    def test_requires_exact_reservation_and_approval(self):
+        approved = self.release()
+        with self.assertRaisesRegex(ValueError, "No pending"):
+            self.apply(approved)
+        with self.assertRaises(InvalidSignature):
+            self.apply(dict(self.reservation(approved), approval="00"*64))
+        self.reserve(approved)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.apply(self.release(code=b"also approved"))
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.apply(self.release(version=12))
+        self.head, self.policy = self.apply(approved)
+        self.assertEqual(self.policy["last_approved"], 11)
+        _, ledger = reg.transact(self.db, self.root, self.head)
+        self.assertIsNone(ledger.pending)
+        self.reserve(self.release(version=12))
+
+    def test_rotation_cancels_and_consumes_reserved_version(self):
+        self.reserve(self.release())
+        new = Ed25519PrivateKey.generate()
+        policy = dict(self.policy, signer=raw(new).hex(), retired=[self.policy["signer"]])
+        self.head, self.policy = self.apply(self.rotate(policy))
+        self.signer = new
+        _, ledger = reg.transact(self.db, self.root, self.head)
+        self.assertIsNone(ledger.pending)
+        self.assertEqual(ledger.policy["last_approved"], 10)
+        with self.assertRaisesRegex(ValueError, "retired"):
+            self.reserve(self.release())
+        self.reserve(self.release(version=12))
+
+    def test_legacy_release_only_during_replay(self):
+        ledger = reg.Ledger(policy=self.policy)
+        ledger.record(self.root, self.head, self.release(), replay=True)
+        self.assertEqual(ledger.policy["last_approved"], 11)
+        self.policy = ledger.policy
+        with self.assertRaisesRegex(ValueError, "No pending"):
+            ledger.record(self.root, self.head, self.release(version=12))
 
     def test_role_separation(self):
         with self.assertRaises(ValueError):

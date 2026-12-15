@@ -1,6 +1,7 @@
 """Serialize signed F411 releases on one offline station with external checkpoints."""
 import argparse
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -9,7 +10,8 @@ import sqlite3
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from release_station import assemble, digest, policy_keys
+from release_station import approve_check, assemble, digest, policy_keys
+from sign_image import HEADER
 from verify_recovery import PUBLIC_HEADER, load_key
 
 DOMAIN = b"F411-POLICY-v1\0"
@@ -77,6 +79,41 @@ def apply(root, previous, policy, event):
     return dict(policy, last_approved=audit["version"])
 
 
+@dataclass
+class Ledger:
+    policy: dict | None = None
+    reserved_version: int = 0
+    pending: bytes | None = None
+    approval: bytes | None = None
+
+    def record(self, root, head, event, *, replay=False):
+        if event["kind"] == "reserve":
+            if self.policy is None or self.pending is not None:
+                raise ValueError("Need active policy and no pending request")
+            request = bytes.fromhex(event["request"])
+            approval = bytes.fromhex(event["approval"])
+            approve_check(request, self.policy, approval)
+            version = HEADER.unpack_from(request)[2]
+            if version <= self.reserved_version:
+                raise ValueError("Version already reserved or retired")
+            self.pending, self.approval = request, approval
+            self.reserved_version = version
+            return
+
+        updated = apply(root, head, self.policy, event)
+        if event["kind"] == "release":
+            # Old checkpoints predate reservations. Never append an unreserved release.
+            if self.pending is None:
+                if not replay or self.reserved_version:
+                    raise ValueError("No pending reservation")
+            elif (bytes.fromhex(event["signed"])[:-64] != self.pending or
+                  bytes.fromhex(event["audit"]["approval_hex"]) != self.approval):
+                raise ValueError("Release does not match reserved request and approval")
+        # A signed policy change cancels any pending request without freeing its version.
+        self.policy = updated
+        self.pending = self.approval = None
+
+
 def transact(db, root, expected, event=None):
     # Use mode=rw for existing histories. A missing database must never reset the floor.
     empty = "0"*64
@@ -90,24 +127,24 @@ def transact(db, root, expected, event=None):
         conn.execute("BEGIN IMMEDIATE")
         if initial:
             conn.execute("CREATE TABLE events (seq INTEGER PRIMARY KEY, body TEXT NOT NULL)")
-        head, policy, last = empty, None, 0
+        head, ledger, last = empty, Ledger(), 0
         for seq, body in conn.execute("SELECT seq, body FROM events ORDER BY seq"):
             row = json.loads(body, object_pairs_hook=unique)
             if seq != last+1 or row["previous"] != head or row["seq"] != seq:
                 raise ValueError("Broken audit chain")
-            policy = apply(root, head, policy, row["event"])
+            ledger.record(root, head, row["event"], replay=True)
             head = digest(canonical(row))
             last = seq
-        if head != expected or (not initial and policy is None):
+        if head != expected or (not initial and ledger.policy is None):
             raise ValueError("Checkpoint mismatch. Stop and check the independent archive.")
         if event:
-            policy = apply(root, head, policy, event)
+            ledger.record(root, head, event)
             row = dict(previous=head, event=event, seq=last+1,
                        utc=datetime.now(timezone.utc).isoformat())
             conn.execute("INSERT INTO events VALUES (?,?)", (row["seq"], canonical(row).decode()))
             head = digest(canonical(row))
         conn.commit()
-        return head, policy
+        return head, ledger
 
 
 def main():
@@ -120,6 +157,10 @@ def main():
         cmd = sub.add_parser(mode)
         cmd.add_argument("policy", type=Path)
         cmd.add_argument("file", type=Path, help="Statement output or detached signature input")
+    reserve = sub.add_parser("reserve")
+    reserve.add_argument("request", type=Path)
+    reserve.add_argument("approval", type=Path)
+    sub.add_parser("export-request").add_argument("output", type=Path)
     sub.add_parser("accept").add_argument("release", type=Path)
     sub.add_parser("audit").add_argument("--export", type=Path)
     args = cli.parse_args()
@@ -136,12 +177,25 @@ def main():
         if args.mode == "policy":
             event = dict(kind="policy", policy=read_json(args.policy),
                          signature=args.file.read_bytes().hex())
+        if args.mode == "reserve":
+            event = dict(kind="reserve", request=args.request.read_bytes().hex(),
+                         approval=args.approval.read_bytes().hex())
         if args.mode == "accept":
             event = dict(kind="release", signed=(args.release/"release.signed").read_bytes().hex(),
                          audit=read_json(args.release/"audit.json"))
-        head, current = transact(args.registry, root, head, event)
+        head, ledger = transact(args.registry, root, head, event)
+        current = ledger.policy
         print("Checkpoint", head)
         print("Last approved version", current["last_approved"])
+        if ledger.reserved_version:
+            print("Highest reserved version", ledger.reserved_version)
+        if ledger.pending is not None:
+            print("Pending request SHA-256", digest(ledger.pending))
+        if args.mode == "export-request":
+            if ledger.pending is None:
+                raise ValueError("No pending reservation")
+            with args.output.open("xb") as f:
+                f.write(ledger.pending)
         if args.mode == "audit" and args.export:
             with args.export.open("xb") as f:
                 f.write(canonical(current))
