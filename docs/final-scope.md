@@ -21,10 +21,11 @@ A private full main-flash HEX from a known good board is a recovery copy. It con
 
 ## Distribution
 
-A Git tag selects source. The matching GitHub prerelease holds downloadable development builds. Each release uses the tagged loader source and an archived signed application. The fixture versions are independent of Git tags.
+A Git tag selects source. The matching GitHub release holds downloadable development builds. Each release uses the tagged loader source and an archived signed application. The fixture versions are independent of Git tags.
 
 | Release | Signed blink baseline |
 | --- | --- |
+| [v0.3.0](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/releases/tag/v0.3.0) | v7, final public demo with Windows updater |
 | [v0.2.0](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/releases/tag/v0.2.0) | v2 |
 | [v0.3.0-rc.1](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/releases/tag/v0.3.0-rc.1) | v7 |
 
