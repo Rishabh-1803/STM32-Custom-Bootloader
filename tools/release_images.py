@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = {
     "v0.2.0": (2, "b7cc8922383eaf7bd1b32d4a14b5cdd90ad92fcefb96f8715eae7efde071d4f7"),
     "v0.3.0-rc.1": (7, "52993f321aa4888a7776afd7c2d135bc2094326ab2f0c37fd15edcf83c3893c0"),
+    "v0.3.0": (7, "52993f321aa4888a7776afd7c2d135bc2094326ab2f0c37fd15edcf83c3893c0"),
 }
 
 
