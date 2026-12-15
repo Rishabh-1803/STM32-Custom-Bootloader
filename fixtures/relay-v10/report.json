@@ -1,0 +1,132 @@
+{
+  "normal": [
+    {
+      "version": 10,
+      "reference_sha256": "7192efc9f042b4f22f460df2c167271424dfb8f7efba3dc0c2f3de54c28bded3",
+      "cycles": 1,
+      "log_sha256": "1d7a43dc59e6085c0b4ed282bab726704c18902fd4730793dd3cfe75ff1af910",
+      "matched_sha256": {
+        "active.bin": "52993f321aa4888a7776afd7c2d135bc2094326ab2f0c37fd15edcf83c3893c0",
+        "candidate.bin": "daf4e27d652b88d98faee64ce1e809e4d0ecd25fed77c8a640548ca1c675c9b0",
+        "backup.bin": "daf4e27d652b88d98faee64ce1e809e4d0ecd25fed77c8a640548ca1c675c9b0",
+        "flags.bin": "6d4f4c897e5d21794cbec401875ff683e5c16f289c10e4a3d53dd723a828b717"
+      },
+      "observations": [
+        {
+          "index": 1,
+          "rail_low_samples": 100,
+          "blink_edges_ms": [
+            5480,
+            6480,
+            7480,
+            8480,
+            9480,
+            10480,
+            11480
+          ]
+        }
+      ],
+      "limits": "Unsigned observations and selected SWD regions only. Acquisition order, per-boot firmware identity and analog voltage are not attested."
+    },
+    {
+      "version": 10,
+      "reference_sha256": "7192efc9f042b4f22f460df2c167271424dfb8f7efba3dc0c2f3de54c28bded3",
+      "cycles": 5,
+      "log_sha256": "0f0f3853ef61d93f466be8b7a0d74d0c48da9b684ca818edeeb88e94dae6dd14",
+      "matched_sha256": {
+        "active.bin": "52993f321aa4888a7776afd7c2d135bc2094326ab2f0c37fd15edcf83c3893c0",
+        "candidate.bin": "daf4e27d652b88d98faee64ce1e809e4d0ecd25fed77c8a640548ca1c675c9b0",
+        "backup.bin": "daf4e27d652b88d98faee64ce1e809e4d0ecd25fed77c8a640548ca1c675c9b0",
+        "flags.bin": "6d4f4c897e5d21794cbec401875ff683e5c16f289c10e4a3d53dd723a828b717"
+      },
+      "observations": [
+        {
+          "index": 1,
+          "rail_low_samples": 100,
+          "blink_edges_ms": [
+            5480,
+            6480,
+            7480,
+            8480,
+            9480,
+            10480,
+            11480
+          ]
+        },
+        {
+          "index": 2,
+          "rail_low_samples": 100,
+          "blink_edges_ms": [
+            5480,
+            6480,
+            7480,
+            8480,
+            9480,
+            10480,
+            11480
+          ]
+        },
+        {
+          "index": 3,
+          "rail_low_samples": 100,
+          "blink_edges_ms": [
+            5480,
+            6480,
+            7480,
+            8480,
+            9480,
+            10480,
+            11480
+          ]
+        },
+        {
+          "index": 4,
+          "rail_low_samples": 100,
+          "blink_edges_ms": [
+            5480,
+            6480,
+            7480,
+            8480,
+            9480,
+            10480,
+            11480
+          ]
+        },
+        {
+          "index": 5,
+          "rail_low_samples": 100,
+          "blink_edges_ms": [
+            5480,
+            6480,
+            7480,
+            8480,
+            9480,
+            10480,
+            11480
+          ]
+        }
+      ],
+      "limits": "Unsigned observations and selected SWD regions only. Acquisition order, per-boot firmware identity and analog voltage are not attested."
+    }
+  ],
+  "controlled_fault": "missing blink detected on first cycle",
+  "fault_log_sha256": "afe7ffc2acda64f05668b117740f34c1b0566ee71f7d59531ee8eae51e7aae1d",
+  "volts": {
+    "source": 5.0,
+    "dummy": [
+      5.0,
+      0.0,
+      5.0
+    ],
+    "target": [
+      3.3,
+      0.0,
+      3.3
+    ],
+    "monitored": [
+      3.3,
+      0.0,
+      3.3
+    ]
+  }
+}
