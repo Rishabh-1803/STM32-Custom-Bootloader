@@ -162,7 +162,9 @@ def main():
     reserve.add_argument("approval", type=Path)
     sub.add_parser("export-request").add_argument("output", type=Path)
     sub.add_parser("accept").add_argument("release", type=Path)
-    sub.add_parser("audit").add_argument("--export", type=Path)
+    audit = sub.add_parser("audit")
+    audit.add_argument("--export", type=Path)
+    audit.add_argument("--export-signer", type=Path, help="Current raw public key for a separate loader build")
     args = cli.parse_args()
     try:
         root = args.root.read_bytes()
@@ -196,6 +198,11 @@ def main():
                 raise ValueError("No pending reservation")
             with args.output.open("xb") as f:
                 f.write(ledger.pending)
+        if args.mode == "audit" and args.export_signer:
+            public = bytes.fromhex(current["signer"])
+            with args.export_signer.open("xb") as f:
+                f.write(public)
+            print("Signer SHA-256", digest(public))
         if args.mode == "audit" and args.export:
             with args.export.open("xb") as f:
                 f.write(canonical(current))

@@ -46,7 +46,8 @@ class ExternalSignerTest(unittest.TestCase):
             run(*args, "genesis", "statement", "policy.json", "init")
             sign(admin, "init", "init.sig")
             head = run(*args, "genesis", "policy", "policy.json", "init.sig").split()[1]
-            run(*args, head, "audit", "--export", "active.json")
+            run(*args, head, "audit", "--export", "active.json", "--export-signer", "signer.pub")
+            self.assertEqual((root/"signer.pub").read_bytes(), signer.public_key().public_bytes_raw())
             run(station, "prepare", "11", "blink.bin", "request")
             run(station, "statement", "request", "active.json", "review")
             sign(reviewer, "review", "review.sig")

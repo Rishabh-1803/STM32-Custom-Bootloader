@@ -1,4 +1,4 @@
-/* Host-only flash model. Run as a subprocess with two signed test records. */
+/* Host-only flash model. Run as a subprocess with current and retired signers. */
 #define _GNU_SOURCE
 #ifdef NDEBUG
 #error This test harness requires assertions
@@ -141,7 +141,9 @@ int main(int argc, char **argv)
     assert(argc == 2);
     FILE *file = fopen(argv[1], "rb");
     assert(file && fread(old_record, RECORD, 1, file) == 1);
-    assert(fread(new_record, RECORD, 1, file) == 1 && fgetc(file) == EOF);
+    assert(fread(new_record, RECORD, 1, file) == 1);
+    uint8_t retired[RECORD];
+    assert(fread(retired, RECORD, 1, file) == 1 && fgetc(file) == EOF);
     fclose(file);
     /* Never replace an existing mapping in the host process. */
 #ifdef _WIN32
@@ -151,6 +153,17 @@ int main(int argc, char **argv)
                        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 #endif
     assert(flash == (void *)ACTIVE);
+    /* The retired signer has a higher version and both health markers.
+     * Its record must neither displace a valid baseline nor boot by itself. */
+    prepare(PROMOTE);
+    memcpy((void *)CANDIDATE, retired, RECORD);
+    assert(!valid(CANDIDATE));
+    assert(boot(0) == 1 && active_matches(BACKUP) && !watchdog.KR);
+    assert(!memcmp((void *)BACKUP, old_record, RECORD));
+    memcpy((void *)BACKUP, retired, RECORD);
+    memcpy((void *)ACTIVE, retired + 32, PAYLOAD);
+    assert(boot(0) == 0 && !operations);
+    puts("Retired signer rejected in candidate and backup");
 #ifdef F411_VERSION_FLOOR
     prepare(PROMOTE);
     assert(candidate_can_be_replaced(new_record + 16));

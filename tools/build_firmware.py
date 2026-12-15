@@ -35,7 +35,7 @@ def check_image(name, image, ram):
             "sha256": hashlib.sha256(image).hexdigest()}
 
 
-def build(name, out, prefix, key_dir=None):
+def build(name, out, prefix, key_dir=None, *, anchor_dir=None):
     project = ROOT / name
     dirs = ["Core/Src", HAL + "/Src"]
     includes = ["Core/Inc", HAL + "/Inc", HAL + "/Inc/Legacy",
@@ -50,7 +50,8 @@ def build(name, out, prefix, key_dir=None):
         prefix + "gcc", "-mcpu=cortex-m4", "-mthumb", "-mfpu=fpv4-sp-d16",
         "-mfloat-abi=hard", "-std=gnu11", "-Os", "-DUSE_HAL_DRIVER", "-DSTM32F411xE",
         "-ffunction-sections", "-fdata-sections", "-Wall", "--specs=nano.specs",
-        "--specs=nosys.specs", "-static", *("-I" + d for d in includes),
+        "--specs=nosys.specs", "-static", *(["-I" + str(anchor_dir)] if anchor_dir else []),
+        *("-I" + d for d in includes),
         *(["-DF411_ENCRYPTED_ONLY", "-I" + str(key_dir)] if key_dir else []),
     ]
     if name == "Bootloader":
