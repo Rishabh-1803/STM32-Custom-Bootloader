@@ -85,8 +85,10 @@ class Ledger:
     reserved_version: int = 0
     pending: bytes | None = None
     approval: bytes | None = None
+    latest_release: dict | None = None
 
     def record(self, root, head, event, *, replay=False):
+        self.latest_release = None
         if event["kind"] == "reserve":
             if self.policy is None or self.pending is not None:
                 raise ValueError("Need active policy and no pending request")
@@ -109,12 +111,15 @@ class Ledger:
             elif (bytes.fromhex(event["signed"])[:-64] != self.pending or
                   bytes.fromhex(event["audit"]["approval_hex"]) != self.approval):
                 raise ValueError("Release does not match reserved request and approval")
+            self.latest_release = event
         # A signed policy change cancels any pending request without freeing its version.
         self.policy = updated
         self.pending = self.approval = None
 
 
-def transact(db, root, expected, event=None):
+def transact(db, root, expected, event=None, *, create_release=None):
+    if create_release is not None and event is not None:
+        raise ValueError("Choose a single operation")
     # Use mode=rw for existing histories. A missing database must never reset the floor.
     empty = "0"*64
     if expected == empty and event and event["kind"] == "policy":
@@ -137,6 +142,13 @@ def transact(db, root, expected, event=None):
             last = seq
         if head != expected or (not initial and ledger.policy is None):
             raise ValueError("Checkpoint mismatch. Stop and check the independent archive.")
+        if create_release is not None:
+            # Keep the write lock from the checkpoint check through signing and commit.
+            if ledger.pending is None:
+                raise ValueError("No pending reservation")
+            event = create_release(ledger.pending, ledger.approval, ledger.policy)
+            if event["kind"] != "release":
+                raise ValueError("Expected a signed release")
         if event:
             ledger.record(root, head, event)
             row = dict(previous=head, event=event, seq=last+1,
