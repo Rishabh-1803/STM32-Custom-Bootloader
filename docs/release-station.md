@@ -15,6 +15,24 @@ On separately administered stations provision two different Ed25519 identities. 
 
 Provision a separate loader build with the selected release public key and independently verify its fingerprint. Keep the original development header intact for the station's bench-key exclusion check. The current Blackpill trusts only its development key. Changing this policy cannot replace a board's trust anchor.
 
+## Separate loader build
+
+Use a reviewed registry checkpoint on the offline station. Export only the release public key for the build host. Keep the database, signatures in progress and all private keys on their respective stations.
+
+```powershell
+python tools/release_registry.py station.db admin.pub $head audit --export-signer signer.pub
+```
+
+Independently confirm the 64-character lowercase SHA-256 fingerprint with the policy owner. On the build host, set `$fingerprint` from that trusted record. The following command needs the host dependencies and Arm GCC. Choose a new output directory outside the checkout.
+
+```powershell
+python tools/build_signer.py signer.pub $fingerprint "$HOME/BlackpillSignerBuild"
+```
+
+This creates a signed-only loader and a JSON record with the loader and public key hashes. It rejects a mismatched fingerprint and the development key. It uses a temporary header ahead of the development include directory. The binary must contain the selected public key and exclude the development key. This byte check supplements the host boot tests. It cannot prove correct behavior of a physical device.
+
+The tool never opens a serial port or programs flash. Keep the current v10 board unchanged. A loader with a different key cannot use the existing v10 backup. Before any physical rotation test, use a dedicated recoverable target and prepare a matching signed baseline and recovery record. Do not export a production registry to a build runner.
+
 ## Release procedure
 
 Run each command from a reviewed checkout on the corresponding station. The example version is illustrative.
@@ -67,3 +85,8 @@ Pause distribution, record the last known good version and retire the affected p
 Run `python -B -m unittest discover -s tools -p test_release_station.py -v` for the disposable-key rehearsal. Real approval enforcement, audited custody, lost-key recovery and on-device rotation remain open in [#12](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/12).
 
 Run `python -B -m unittest discover -s tools -p test_release_registry.py -v` to rehearse simultaneous submissions, policy changes and recovery from a database backup. The separate test_external_signer.py test uses OpenSSL 3 and throwaway keys in a temporary directory to exercise the complete command sequence. No production keys or devices are involved.
+
+
+## Retired-key rehearsal
+
+Run `python -B -m unittest discover -s tools -p test_host_boot.py -v`. Each host build uses a temporary signer and a different discarded identity. A higher-version candidate signed by the discarded key must fail even with both health markers present. The loader restores the current baseline. Replacing both records with the discarded image must prevent handoff without further flash writes. Both the ordinary and simulated version-floor paths run these checks. Real target reprovisioning, custody and revocation remain open.
