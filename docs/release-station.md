@@ -90,3 +90,16 @@ Run `python -B -m unittest discover -s tools -p test_release_registry.py -v` to 
 ## Retired-key rehearsal
 
 Run `python -B -m unittest discover -s tools -p test_host_boot.py -v`. Each host build uses a temporary signer and a different discarded identity. A higher-version candidate signed by the discarded key must fail even with both health markers present. The loader restores the current baseline. Replacing both records with the discarded image must prevent handoff without further flash writes. Both the ordinary and simulated version-floor paths run these checks. Real target reprovisioning, custody and revocation remain open.
+
+## Offline readback checks
+
+Keep full 512 KiB captures private. They may include embedded transport keys. These commands only read local files. For an already promoted test application with both records and health flags present, use the independently archived loader hash and signer fingerprint.
+
+```powershell
+python tools/audit_flash.py promotion promoted.bin Bootloader.bin app.signed $loaderHash --signer signer.pub --fingerprint $fingerprint
+python tools/audit_flash.py unchanged before.bin after.bin
+```
+
+The first command checks the loader slot, exact signed application and records, and both health words. It requires erased padding after a new loader. A blank-board baseline without a candidate cannot pass this promotion check. The second command compares every byte of two main-flash captures, including unused regions. Check the actual transfer response separately. Identical files alone cannot establish that a transfer occurred. Neither command reads OTP or option bytes.
+
+The archived v10 development capture matched the 35,572-byte private loader. Sector 3 at 0x0800C000 was already populated before installation. Its SHA-256 stayed `1977cb7dd7def0b6ce7caf44686aaa8727d6b5d79f1cc41342aa5fb2f77a27a8` through installation and v10. Its original purpose is unknown. Replaying that archive requires `--bench` and `--bench-sector3-sha256` with this independent digest. The release signer mode forbids this exception.
