@@ -2,7 +2,7 @@
 
 ## Final scope
 
-The [completion checklist and release instructions](docs/final-scope.md) cover the four remaining items. These are encrypted firmware packages, automated hardware-in-the-loop testing, production key management and protected anti-rollback storage. All four are open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
+Two of the [four agreed items](docs/final-scope.md) passed on the STM32F411 bench. Encrypted USB updates reached v10. The [monitored relay test](docs/relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. Production key management and protected anti-rollback storage remain open. The ESP32-S3 is optional test equipment. Existing releases are development prereleases.
 
 The dated notes below are historical. Use the checklist above for current scope, boot addresses and status.
 

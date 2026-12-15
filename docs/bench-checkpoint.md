@@ -2,16 +2,16 @@
 
 ## Final scope
 
-The [completion checklist and release instructions](final-scope.md) track the four agreed items. Encrypted USB packages passed the STM32F411 bench tests. Automated hardware-in-the-loop testing, production key management and protected anti-rollback storage remain open. The ESP32-S3 is optional relay equipment only. Existing releases are development prereleases.
+Two of the [four agreed items](final-scope.md) passed on the STM32F411 bench. Encrypted USB updates reached v10. The [monitored relay test](relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. Production key management and protected anti-rollback storage remain open. The ESP32-S3 is optional test equipment. Existing releases are development prereleases.
 
-This milestone preserves the Blackpill v7 bench firmware, the 16 KiB signed package format and the existing public key. The new tools are optional. No provisioning, flashing or key conversion happens on checkout.
+The signed package limit is 16 KiB. Use the reference that matches the installed loader and application. The v7 examples below apply to the original signed profile. The v10 bench uses a private encrypted loader. Checkout does not provision the board.
 
 | Evidence | Coverage |
 | --- | --- |
 | Software | Run `python -B -m unittest discover -s tools` with Python 3.10+, cryptography 40+, pyserial and host GCC. Tests include 40 simulated restart points. |
 | Original board | [Physical power cuts and recovery](power-cut-evidence.md), [UART installation](usart2.md) |
 | Desktop | [Offline verification, RAM test, staging and promotion](desktop-updater.md). Retain physical transfer logs separately. |
-| Bench automation | The host logs requests and checks replies. The controller does not sense the target supply or LED. Physical validation remains open in [issue 6](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6). |
+| Bench automation | The [RAM fixture](../bench/relay_ram/README.md) monitors power and PC13. The simpler Arduino sketch below only acknowledges commands. |
 
 ## Repeatable bench session
 
@@ -30,7 +30,9 @@ python tools/bench_run.py ram COM8 Bootloader/Debug/uart-v7.signed --count 3
 python tools/bench_run.py ram COM7 Bootloader/Debug/uart-v7.signed --uart --count 3
 ```
 
-**Relay fixture.** This is a cold-cycle experiment only. The bench sketch is for an ESP32-S3 dedicated to the fixture. Flashing it replaces the current ESP32 application. Back up any application and configuration you intend to keep first. No need to install this sketch to use the desktop updater.
+**Monitored cold starts.** Follow the [v10 procedure and evidence](relay-v10.md) to reproduce the offline check. For a physical run use the [ESP32-S3 RAM controller](../bench/relay_ram/README.md). It must be reloaded after an ESP32 reset. Remove the UART bridge strap and Blackpill UART wiring while unpowered.
+
+**Optional command-only check.** The Arduino sketch is for an ESP32-S3 dedicated to the fixture. Flashing it replaces the current ESP32 application. Back up any application and configuration you intend to keep first. No need to install this sketch to use the desktop updater.
 
 - Validate the module and transistor pinout before wiring. For a low-trigger 5 V module use an external NPN driver, never a direct GPIO-to-IN connection. The controller assumes GPIO4 high energizes the relay and opens a normally closed supply contact. The relay's low-voltage contact circuit must switch the sole supply to the Blackpill.
 - Confirm the contact arrangement on the unpowered module and check switching with a meter without the target attached. Verify the switched rail falls and recovers under a test load. Remove other power paths, including SWD, UART and USB. Never use mains.

@@ -55,4 +55,4 @@ CRC helps detect transfer errors. Ed25519 authenticates the header and payload a
 
 **What does the bench evidence establish?**
 
-The [hardware results](power-cut-evidence.md) document five power-cut checkpoints and two active-image faults. The erased-sector test started after erase completed. A cut during an erase or a flash programming pulse still needs a timed power switch and independent timing evidence. USB CDC and [USART2](usart2.md) share the signed staging path. The physical UART test on PA2/PA3 at 115200 8N1 verified v7 promotion.
+The [hardware results](power-cut-evidence.md) document five power-cut checkpoints and two active-image faults. The [automated v10 test](relay-v10.md) recorded six cold starts and correctly stopped when the application did not blink. The erased-sector test started after erase completed. A cut during an erase or a flash programming pulse still needs a timed power switch and independent timing evidence. USB CDC and [USART2](usart2.md) share the signed staging path. The physical UART test on PA2/PA3 at 115200 8N1 verified v7 promotion.

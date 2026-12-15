@@ -1,11 +1,11 @@
 # Final project scope
 
-One of the four agreed items is complete. Close the project when each has evidence against its acceptance criteria. Keep unverified properties explicit. A successful build, simulation or development release does not close a hardware or production requirement.
+Two of the four agreed items are complete for this bench. Close the project when each has evidence against its acceptance criteria. Keep unverified properties explicit. A successful build, simulation or development release does not close a hardware or production requirement.
 
 | Work item | Existing evidence | Remaining evidence |
 | --- | --- | --- |
 | [Encrypted firmware packages](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/11) | [Optional encrypted transport](encrypted-updates.md) passed host tests, five device rejections with unchanged flash, USB v8 promotion, v9 rollback and v10 promotion. | Complete for the private USB bench profile. |
-| [Automated hardware-in-the-loop testing](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6) | Manual fault tests, readbacks and a [RAM controller](../bench/relay_ram/README.md) with one unloaded 12-second sequence. Trace and readback checks passed on simulated inputs. | Physical automated cycles with independent power and boot observations, failure detection and reproducible logs. Qualify only measured timings. |
+| [Automated hardware-in-the-loop testing](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6) | [Six observed v10 cold starts](relay-v10.md), a KEY-held abort before the second cut, matching signed SWD readbacks and offline trace replay. | Complete for monitored cold starts. No timing claim for power loss during flash operations. |
 | [Production key management](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/12) | Protected development PEM copies and an [offline release rehearsal](release-station.md) with separate approval, signing and policy keys, serialized acceptance and restore tests. | Production custody, signing authorization, separation from development, audit, rotation, revocation and recovery demonstrations. |
 | [Protected anti-rollback storage](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/13) | The installed loader compares writable records. An [opt-in host model](version-floor.md) tests replay, interrupted commits and exhausted storage across 49 simulated reset checkpoints. | A protected persistent floor that survives loss or replay of ordinary records, with interrupted promotion and recovery tests. |
 
@@ -29,4 +29,4 @@ For a **blank STM32F411CEU6 Blackpill with 512 KiB flash**, download `Blackpill-
 | BackupRecord.bin | Required signed baseline record at 0x08040000 |
 | App_Blink.signed | Transport package only. Never program it directly as a BIN. |
 
-The combined images are assembled and checked offline. A physical cold boot of each exact published build is still unverified. These releases use the public development trust anchor. The public test fixtures in `fixtures/` contain only the signed demo packages, encoded as Base64. No private key is needed to reproduce the image assembly.
+The combined images are assembled and checked offline. A physical cold boot of each exact published build is still unverified. These releases use the public development trust anchor. The public build fixtures are Base64-encoded signed demo packages. The `fixtures/relay-v10` directory contains only observations and a report. No private key is needed to reproduce the image assembly.

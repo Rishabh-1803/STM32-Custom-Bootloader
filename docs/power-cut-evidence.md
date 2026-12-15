@@ -1,5 +1,7 @@
 # STM32F411 power interruption tests
 
+The [v10 relay test](relay-v10.md) records a separate set of monitored cold starts. The manual v5/v6 tests below paused at specific recovery checkpoints.
+
 All five tests passed on the 512 KiB Blackpill (device ID 0x431) using ST-Link power, OpenOCD hardware write watchpoints and STM32CubeProgrammer 2.24.0 hot-plug readback.
 
 | Phase | State before power removal | Result after power returned |
