@@ -35,7 +35,7 @@ class BootTests(unittest.TestCase):
                 record(package(vectors + payload, version, key))
                 for version, payload in [(1, b"old!!"), (2, b"new!!")]))
             exe = root / "boot.exe"
-            sources = ["signed_image.c", "monocypher.c", "monocypher-ed25519.c"]
+            sources = ["version_floor.c", "signed_image.c", "monocypher.c", "monocypher-ed25519.c"]
             subprocess.run([
                 "gcc", *flags, "-std=c11", "-O2", "-Wno-int-to-pointer-cast",
                 "-I", root, "-I", core / "Inc", "-I", core / "Src",

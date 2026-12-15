@@ -46,13 +46,22 @@ def build(name, out, prefix, key_dir=None):
     sources = [str(p.relative_to(project)) for d in dirs for p in sorted((project / d).glob("*.c"))]
     elf = out / (name + ".elf")
     binary = out / (name + ".bin")
-    subprocess.run([
+    compiler = [
         prefix + "gcc", "-mcpu=cortex-m4", "-mthumb", "-mfpu=fpv4-sp-d16",
         "-mfloat-abi=hard", "-std=gnu11", "-Os", "-DUSE_HAL_DRIVER", "-DSTM32F411xE",
         "-ffunction-sections", "-fdata-sections", "-Wall", "--specs=nano.specs",
         "--specs=nosys.specs", "-static", *("-I" + d for d in includes),
         *(["-DF411_ENCRYPTED_ONLY", "-I" + str(key_dir)] if key_dir else []),
-        *sources, "Core/Startup/startup_stm32f411ceux.s", "-T", "STM32F411CEUX_FLASH.ld",
+    ]
+    if name == "Bootloader":
+        # Compile the opt-in journal and caller for Cortex-M4. No storage driver
+        # exists on the Blackpill, so keep these objects out of both images.
+        with tempfile.TemporaryDirectory() as tmp:
+            for unit in ("version_floor", "authenticated_boot"):
+                subprocess.run([*compiler, "-DF411_VERSION_FLOOR", "-c", f"Core/Src/{unit}.c",
+                                "-o", Path(tmp)/(unit + ".o")], cwd=project, check=True)
+    subprocess.run([
+        *compiler, *sources, "Core/Startup/startup_stm32f411ceux.s", "-T", "STM32F411CEUX_FLASH.ld",
         "-Wl,--gc-sections", "-Wl,-Map=" + str(out / (name + ".map")),
         "-Wl,--start-group", "-lc", "-lm", "-Wl,--end-group", "-o", elf],
         cwd=project, check=True)

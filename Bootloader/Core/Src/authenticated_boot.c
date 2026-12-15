@@ -5,10 +5,7 @@
 #include <string.h>
 
 #ifdef F411_VERSION_FLOOR
-/* No default hardware backend. All calls must fail closed on storage errors. */
-extern int floor_read(uint32_t *value);
-extern int floor_has_capacity(uint32_t expected);
-extern int floor_advance(uint32_t expected, uint32_t next);
+#include "version_floor.h"
 
 static int commit_floor(uint32_t previous, uint32_t next)
 {

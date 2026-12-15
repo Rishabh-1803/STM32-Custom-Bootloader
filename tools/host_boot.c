@@ -158,16 +158,22 @@ int main(int argc, char **argv)
     assert(boot(0) && current_floor() == 2);
     assert(!candidate_can_be_replaced(old_record + 16));
     assert(!candidate_can_be_replaced(new_record + 16));
-    /* Corrupt or partly locked records must never become a lower floor. */
+    /* Check every single-bit fault in the committed record and every partial lock.
+     * Do not leave a corrupted record in place for the next case. */
     for (unsigned i = 0; i < WORDS; ++i) {
-        prepare(PROMOTE);
-        assert(boot(0) == 1);
-        journal.data[1][i] ^= 1;
+        for (uint32_t bit = 1; bit; bit <<= 1) {
+            journal.data[1][i] ^= bit;
+            assert(!boot(0) && !operations && !candidate_can_be_replaced(new_record + 16));
+            journal.data[1][i] ^= bit;
+        }
+    }
+    for (unsigned lock = 1; lock < 0xff; ++lock) {
+        journal.lock[1] = (uint8_t)lock;
         assert(!boot(0) && !operations && !candidate_can_be_replaced(new_record + 16));
     }
-    prepare(PROMOTE);
-    journal.lock[1] = 0x7f;
-    assert(!boot(0) && !operations && !candidate_can_be_replaced(new_record + 16));
+    journal.lock[1] = 0;
+    assert(current_floor() == 2);
+    puts("256 record bit faults and 254 partial locks rejected");
     prepare(TRIAL);
     for (unsigned i = 1; i < BLOCKS; ++i)
         journal.data[i][0] = 0; /* consumed by interrupted writes */
@@ -190,12 +196,18 @@ int main(int argc, char **argv)
     read_error = 0;
     memset(&journal, 0xff, sizeof journal);
     assert(!boot(0) && !operations && !candidate_can_be_replaced(new_record + 16));
-    for (write_error = 1; write_error <= 2; ++write_error) {
+    for (write_error = 1; write_error <= 4; ++write_error) {
         prepare(PROMOTE);
         assert(!boot(0) && current_floor() == 1 && !candidate_can_be_replaced(new_record + 16));
+        assert(journal.lock[1] == 0xff);
+        int fault = write_error;
+        write_error = 0;
+        assert(boot(0) && current_floor() == 2 && operations == WORDS+1);
+        /* Failed locks consume slot 1. The retry must use a fresh slot. */
+        assert(journal.lock[fault >= 3 ? 2 : 1] == 0);
+        write_error = fault;
     }
     write_error = 0;
-    assert(boot(0) && current_floor() == 2 && operations == WORDS+1);
     /* Simulate restoring both writable records and active to v1. */
     memcpy((void *)BACKUP, old_record, RECORD);
     memcpy((void *)CANDIDATE, old_record, RECORD);
