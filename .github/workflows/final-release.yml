@@ -1,0 +1,98 @@
+name: Final Blackpill release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/final-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: python -m pip install pyserial==3.5 "cryptography>=44,<49" "pyinstaller>=6.12,<7"
+      - name: Test desktop transfer logic
+        run: python -B -m unittest discover -s tools -p test_update_session.py -v
+      - name: Build standalone Windows updater with the bench public key
+        run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name BlackpillUpdater --add-data "Bootloader/Core/Inc/bench_public_key.h:." tools/desktop_updater.py
+      - name: Check bundled GUI and key, then compute SHA-256
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path dist/BlackpillUpdater.exe
+          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru -WindowStyle Hidden
+          if ($test.ExitCode -ne 0) { throw "Updater failed its startup test" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: updater
+          path: dist/BlackpillUpdater.exe
+          if-no-files-found: error
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: |
+          python -m pip install 'cryptography>=44,<49' pyserial intelhex==2.3.0
+          python -B -m unittest discover -s tools
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi libnewlib-dev
+          python tools/build_firmware.py
+          python tools/release_images.py v0.3.0 . .build/firmware/Bootloader.bin images
+          cd images
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: images
+          path: images/
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [windows, firmware]
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Verify and publish the final development kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd images
+          sha256sum -c SHA256SUMS.txt
+          cp ../updater/BlackpillUpdater.exe .
+          sha256sum BlackpillUpdater.exe >> SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat > ../notes.md <<'EOF'
+          Final single-board project release for the **STM32F411CEU6 Blackpill (512 KiB)**.
+
+          ### Downloads
+          - **Blackpill-blank-board.hex** combines the public loader, signed v7 Blink payload and confirmed recovery record. Use only on a blank board with sector 7 erased. Read FLASHING.txt first. Keep existing v10 installations intact.
+          - **BlackpillUpdater.exe** is the standalone Windows x64 updater. Verify downloads against SHA256SUMS.txt.
+          - Individual BIN files are supplied for separate programming. App_Blink.signed is a transfer package.
+
+          ### What shipped
+          USB CDC and USART2 updates, signature checks, watchdog trials, recovery, desktop tools, offline signing exercises and recorded power-cycle tests. The source includes the optional encrypted profile. Its secret key and private loader are excluded.
+
+          ### Verification and limits
+          Host tests, firmware builds, signed fixture checks, HEX readback and Windows startup self-test run before publication. The exact public HEX has not been cold-booted on hardware. This educational build uses a development trust anchor and writable version records. Production key custody and hardware-enforced rollback protection are outside scope.
+
+          [Project evidence and installation guide](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/blob/v0.3.0/docs/final-scope.md)
+          EOF
+          gh release create v0.3.0 --target "$GITHUB_SHA" --latest --title "v0.3.0 - STM32F411 Blackpill bootloader and Windows updater" --notes-file ../notes.md ./*
+          gh release view v0.3.0 --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
+          gh release download v0.3.0 -D ../published
+          cd ../published
+          sha256sum -c SHA256SUMS.txt
