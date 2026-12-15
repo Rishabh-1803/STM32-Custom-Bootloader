@@ -1,0 +1,7 @@
+**
+!tools/offline_station.py
+!tools/release_registry.py
+!tools/release_station.py
+!tools/sign_image.py
+!tools/verify_recovery.py
+!Bootloader/Core/Inc/bench_public_key.h

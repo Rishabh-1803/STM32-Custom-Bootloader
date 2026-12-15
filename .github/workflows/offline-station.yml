@@ -1,0 +1,28 @@
+name: Offline signing rehearsal
+on:
+  push:
+    branches: [main]
+    paths: ['bench/station/**', 'tools/*.py', 'Bootloader/Core/Inc/bench_public_key.h', '.github/workflows/offline-station.yml']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disposable-keys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the station before loading any key material
+        run: docker build -f bench/station/Dockerfile -t f411-station .
+      - name: Rehearse sign, rotate, reject and restore in a disconnected container
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+            --entrypoint python f411-station -B -c \
+            'import offline_station as s; s.require_offline(); s.demo()'
