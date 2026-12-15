@@ -1,15 +1,21 @@
-# Final project scope
+# Single-board project closeout
 
-Two of the four agreed items are complete for this bench. Close the project when each has evidence against its acceptance criteria. Keep unverified properties explicit. A successful build, simulation or development release does not close a hardware or production requirement.
+The revised scope is complete as of 15 December 2026. The existing STM32F411 Blackpill can stay on v10. The ESP32-S3 and relay were used for earlier tests only. No new hardware, wiring or repeated manual test sequence is required.
 
-| Work item | Existing evidence | Remaining evidence |
+| Feature | Evidence | Limit |
 | --- | --- | --- |
-| [Encrypted firmware packages](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/11) | [Optional encrypted transport](encrypted-updates.md) passed host tests, five device rejections with unchanged flash, USB v8 promotion, v9 rollback and v10 promotion. | Complete for the private USB bench profile. |
-| [Automated hardware-in-the-loop testing](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/6) | [Six observed v10 cold starts](relay-v10.md), a KEY-held abort before the second cut, matching signed SWD readbacks and offline trace replay. | Complete for monitored cold starts. No timing claim for power loss during flash operations. |
-| [Production key management](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/12) | Protected development PEM copies and an [offline release rehearsal](release-station.md) with separate approval, signing and policy keys, pre-signing version reservations, exact acceptance, isolated public-key builds and retired-key rejection in the host boot path. | Production custody, signing authorization, separation from development, audit, rotation, revocation and recovery demonstrations. |
-| [Protected anti-rollback storage](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/13) | The installed loader compares writable records. The [opt-in C journal](version-floor.md) passed 49 simulated reset checkpoints and rejected 256 record bit faults and 254 partial lock values. It has no physical driver. | A protected persistent floor that survives loss or replay of ordinary records, with interrupted promotion and recovery tests. |
+| [Encrypted updates](encrypted-updates.md) | Five rejections with unchanged flash, v8 installation, v9 rollback and v10 promotion | Private USB development profile |
+| [Automated cold starts](relay-v10.md) | Six observed recoveries, one missing heartbeat detected, matching readbacks | No timing claim during active flash operations |
+| [Offline signing](release-station.md) | Independent approval, version reservation, recovery and retired-key rejection in the host C boot path | Production custody and physical signer replacement removed from scope in [#12](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/12) |
+| [Version checks](version-floor.md) | Installed loader compares writable records. The separate journal simulation passed 49 restart checkpoints. | Protected device storage and permanent provisioning removed from scope in [#13](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/issues/13) |
 
-The ESP32-S3 is optional bench equipment for relay control. The Blackpill firmware and desktop application have no runtime dependency on it. Leave it disconnected unless needed for the fixture. No additional features or release guarantees are implied.
+## Routine checks
+
+With the [host dependencies](bench-checkpoint.md) installed, run `python -B -m unittest discover -s tools`. The tests replay recorded signals and simulate faults without opening a board connection. GitHub Actions builds the firmware and desktop updater. The earlier bench instructions are retained for reference only.
+
+## Optional recovery with STM32CubeProgrammer
+
+A private full main-flash HEX from a known good board is a recovery copy. It contains confidential material. Keep it out of Git and cloud uploads. Only restore to the same board when the loss of all current main-flash contents is acceptable. Confirm the file digest and the 512 KiB device first. Use ST-Link as the sole target power path, open the HEX in STM32CubeProgrammer and enable verification. The HEX supplies its own addresses from 0x08000000 through 0x0807FFFF. Leave option bytes, OTP and debug protections unchanged. No restore is needed for a healthy board.
 
 ## Distribution
 

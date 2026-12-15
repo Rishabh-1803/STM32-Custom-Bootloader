@@ -2,7 +2,9 @@
 
 ## Final scope
 
-Two of the [four agreed items](docs/final-scope.md) passed on the STM32F411 bench. Encrypted USB updates reached v10. The [monitored relay test](docs/relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. Production key management and protected anti-rollback storage remain open. The ESP32-S3 is optional test equipment. Existing releases are development prereleases.
+The [single-board scope](docs/final-scope.md) is complete. Encrypted USB updates reached v10 on the Blackpill. The [relay test](docs/relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. The signing and version-floor experiments run offline. No further wiring, relay tests, key replacement or permanent provisioning is required.
+
+Run `python -B -m unittest discover -s tools` for software verification. Existing releases are development prereleases. Keep a working v10 installation in place.
 
 The dated notes below are historical. Use the checklist above for current scope, boot addresses and status.
 

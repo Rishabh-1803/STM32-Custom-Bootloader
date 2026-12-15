@@ -2,7 +2,9 @@
 
 ## Final scope
 
-Two of the [four agreed items](docs/final-scope.md) passed on the STM32F411 bench. Encrypted USB updates reached v10. The [monitored relay test](docs/relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. Production key management and protected anti-rollback storage remain open. The ESP32-S3 is optional test equipment. Existing releases are development prereleases.
+The [single-board scope](docs/final-scope.md) is complete. Encrypted USB updates reached v10 on the Blackpill. The [relay test](docs/relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. The signing and version-floor experiments run offline. No further wiring, relay tests, key replacement or permanent provisioning is required.
+
+Run `python -B -m unittest discover -s tools` for software verification. Existing releases are development prereleases. Keep a working v10 installation in place.
 
 Hold PA0 KEY through reset for USB CDC or USART2 update mode. With KEY released the loader checks the signed recovery and candidate records, compares the selected payload against active flash, and repairs it if necessary before handoff. USART2 supports diagnostic echo and signed YMODEM updates at 115200 8N1. The loader arms the independent watchdog before the first trial handoff. A hung trial resets automatically and restores the confirmed image. App_Blink confirms after its GPIO and timing check, then resets for promotion.
 
@@ -35,7 +37,7 @@ The header labels describe the ESP32 processor. The CH343 transmits on the line 
 
 ## Test automation and key storage
 
-See the [student project checkpoint](docs/bench-checkpoint.md) for repeatable RAM transfers, JSONL reports, read-only promotion checks, the optional ESP32-S3 relay fixture and encrypted development key copies. Physical timing qualification remains open.
+See the [student project checkpoint](docs/bench-checkpoint.md) for repeatable RAM transfers, JSONL reports, read-only promotion checks, the optional ESP32-S3 relay fixture and encrypted development key copies. Timing inside individual flash operations is outside this scope.
 
 ## Encrypted USB transport
 

@@ -2,7 +2,9 @@
 
 ## Final scope
 
-Two of the [four agreed items](final-scope.md) passed on the STM32F411 bench. Encrypted USB updates reached v10. The [monitored relay test](relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. Production key management and protected anti-rollback storage remain open. The ESP32-S3 is optional test equipment. Existing releases are development prereleases.
+The [single-board scope](final-scope.md) is complete. Encrypted USB updates reached v10 on the Blackpill. The [relay test](relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. The signing and version-floor experiments run offline. No further wiring, relay tests, key replacement or permanent provisioning is required.
+
+Run `python -B -m unittest discover -s tools` for software verification. Existing releases are development prereleases. Keep a working v10 installation in place.
 
 The signed package limit is 16 KiB. Use the reference that matches the installed loader and application. The v7 examples below apply to the original signed profile. The v10 bench uses a private encrypted loader. Checkout does not provision the board.
 
