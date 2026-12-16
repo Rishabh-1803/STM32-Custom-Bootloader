@@ -83,3 +83,7 @@ Thumbs.db
 /.bench-keys/
 
 __pycache__/
+
+# Local study manual and bring-up history backup
+/Blackpill_Engineering_Manual.pdf
+/bringup-history.bundle

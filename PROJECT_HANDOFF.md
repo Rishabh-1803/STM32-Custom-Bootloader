@@ -4,7 +4,7 @@
 
 The [single-board scope](docs/final-scope.md) is complete. Encrypted USB updates reached v10 on the Blackpill. The [relay test](docs/relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. The signing and version-floor experiments run offline. No further wiring, relay tests, key replacement or permanent provisioning is required.
 
-Run `python -B -m unittest discover -s tools` for software verification. Existing releases are development prereleases. Keep a working v10 installation in place.
+Run `python -B -m unittest discover -s tools` for software verification. The [final v0.3.0 release](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/releases/tag/v0.3.0) includes the Windows updater and a signed v7 demo for a blank board. Leave the private v10 installation in place.
 
 The final addition is the [offline signing station](docs/offline-station.md). Its portable rehearsal uses encrypted disposable identities. A separate network-disabled container run passed. All 80 local tests passed. No permanent credentials were created for the operator and no hardware changes are pending.
 

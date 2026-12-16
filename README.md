@@ -104,3 +104,4 @@ First provisioning requires a signed candidate whose payload already matches the
 | December 10, 2026 | Native USB and standalone blink bring-up. The local milestone bundle includes commits a4e1b71 and de199e6. |
 | December 11, 2026 | Verified RAM reception, signed flash staging and independent readback. Published the implementation in PR #9. |
 | December 12, 2026 | Verified signed v7 staging over USART2, automatic confirmation and backup promotion by SWD readback. |
+| December 15, 2026 | Verified [six cold starts and a missing heartbeat](docs/relay-v10.md) on private v10. Published [v0.3.0](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/releases/tag/v0.3.0) with the public v7 demo and Windows updater. |

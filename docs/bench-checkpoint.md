@@ -4,13 +4,13 @@
 
 The [single-board scope](final-scope.md) is complete. Encrypted USB updates reached v10 on the Blackpill. The [relay test](relay-v10.md) recorded six successful cold starts and detected a missing heartbeat. The signing and version-floor experiments run offline. No further wiring, relay tests, key replacement or permanent provisioning is required.
 
-Run `python -B -m unittest discover -s tools` for software verification. Existing releases are development prereleases. Keep a working v10 installation in place.
+Run `python -B -m unittest discover -s tools` for software verification. The [v0.3.0 release](https://github.com/Rishabh-1803/STM32-Custom-Bootloader/releases/tag/v0.3.0) includes the Windows updater and a [blank-board image](final-scope.md#distribution) with signed v7. Keep a working v10 installation in place.
 
 The signed package limit is 16 KiB. Use the reference that matches the installed loader and application. The v7 examples below apply to the original signed profile. The v10 bench uses a private encrypted loader. Checkout does not provision the board.
 
 | Evidence | Coverage |
 | --- | --- |
-| Software | Run `python -B -m unittest discover -s tools` with Python 3.10+, cryptography 40+, pyserial and host GCC. Tests include 40 simulated restart points. |
+| Software | Run `python -B -m unittest discover -s tools` with Python 3.10+, cryptography 44+, pyserial and host GCC. The boot tests cover 40 simulated restart points in the default profile and 49 in the [version-floor experiment](version-floor.md). |
 | Original board | [Physical power cuts and recovery](power-cut-evidence.md), [UART installation](usart2.md) |
 | Desktop | [Offline verification, RAM test, staging and promotion](desktop-updater.md). Retain physical transfer logs separately. |
 | Bench automation | The [RAM fixture](../bench/relay_ram/README.md) monitors power and PC13. The simpler Arduino sketch below only acknowledges commands. |

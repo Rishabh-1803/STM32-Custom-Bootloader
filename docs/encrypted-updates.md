@@ -1,6 +1,6 @@
 # Encrypted transport on the development board
 
-The STM32F411 USB bench passed the physical checks for issue #11. The ordinary build and existing prereleases accept the original signed format. The optional encrypted-only build accepts F4E1 for **new saves**. Both profiles boot the same signed records already on the board. A RAM-only transfer reports the wire CRC and cannot demonstrate decryption.
+The STM32F411 USB bench passed the physical checks for issue #11. The ordinary build and public releases through v0.3.0 accept the original signed format. The optional encrypted-only build accepts F4E1 for **new saves**. Both profiles boot the same signed records already on the board. A RAM-only transfer reports the wire CRC and cannot demonstrate decryption.
 
 ## STM32F411 USB bench results
 
